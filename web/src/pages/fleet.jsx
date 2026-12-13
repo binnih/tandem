@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { fleetAction, pbsOf, pveOf, tnOf } from '../api.js';
+import { fleetAction, hostCronAction, pbsOf, pveOf, tnOf } from '../api.js';
 import { StatusCtx } from '../ctx.js';
 import { useLive } from '../hooks.js';
 import { WATCHED_JOBS, ago, cloudFolders, failingJobs } from '../format.js';
@@ -69,6 +69,38 @@ export function Fleet() {
     });
     return [...p, ...b, ...t];
   }, [], 120000);
+
+  // "Check again" asks every server to look for updates now (Proxmox refreshes its package
+  // lists, a backup server with shell access refreshes too; TrueNAS's update status is always
+  // asked fresh),
+  // then reads the results again. The button says what it is doing while it works.
+  const [checking, setChecking] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(null);
+  const checkAgain = async () => {
+    setChecking(true);
+    try {
+      await Promise.all([
+        ...hosts.map(async (s) => {
+          const api = pveOf(s.id);
+          const nodes = (await api.get('/nodes').catch(() => [])).filter((n) => n.status === 'online');
+          await Promise.all(nodes.map(async (n) => {
+            const upid = await api.post(`/nodes/${n.node}/apt/update`, {}).catch(() => null);
+            for (let k = 0; upid && k < 60; k++) {
+              const t = await api.get(`/nodes/${n.node}/tasks/${encodeURIComponent(upid)}/status`).catch(() => null);
+              if (!t || t.status === 'stopped') break;
+              await new Promise((r) => setTimeout(r, 1500));
+            }
+          }));
+        }),
+        ...status.servers.filter((x) => x.kind === 'pbs' && !x.problem && x.shell).map((s) => hostCronAction(s.id, 'aptupdate').catch(() => null)),
+      ]);
+      await upd.reload();
+      setCheckedAt(new Date());
+      ui.toast('Checked every server for updates');
+    } finally {
+      setChecking(false);
+    }
+  };
 
   // What is wrong right now, on any server: the things the Overview flags, in one list.
   const trouble = useLive(async () => {
@@ -259,7 +291,7 @@ export function Fleet() {
         </Loading>
       </Section>
 
-      <Section title="Updates" hint="Choose a server to update it on its own page. Restart a TrueNAS only when the machines that keep their disks on it can pause." actions={<>{ready.length > 0 && !(run && run.status === 'running') && <Btn kind="primary" onClick={startAll}>Update all TrueNAS ({ready.length})</Btn>}{readyPve.length > 0 && !(run && run.status === 'running') && <Btn kind="primary" onClick={startPve}>Update all Proxmox ({readyPve.length})</Btn>}<Btn onClick={upd.reload}>Check again</Btn></>}>
+      <Section title="Updates" hint={`Choose a server to update it on its own page. Restart a TrueNAS only when the machines that keep their disks on it can pause.${checkedAt ? ` Last checked at ${checkedAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : ''}`} actions={<>{ready.length > 0 && !(run && run.status === 'running') && <Btn kind="primary" onClick={startAll}>Update all TrueNAS ({ready.length})</Btn>}{readyPve.length > 0 && !(run && run.status === 'running') && <Btn kind="primary" onClick={startPve}>Update all Proxmox ({readyPve.length})</Btn>}<Btn onClick={checkAgain} disabled={checking}>{checking ? 'Checking every server…' : 'Check again'}</Btn></>}>
         <Loading state={upd}>
           <Table
             rows={upd.data || []}
