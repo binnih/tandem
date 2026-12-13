@@ -1,6 +1,6 @@
 import React, { useContext, useState } from 'react';
 import { StatusCtx } from '../ctx.js';
-import { hostCronAction, pve, serverOf } from '../api.js';
+import { fleetAction, hostCronAction, pve, serverOf } from '../api.js';
 import { snap, useApi } from '../scope.jsx';
 import { MigrateGuest } from './transfer.jsx';
 import { BrowseBackup } from './restore.jsx';
@@ -1621,10 +1621,24 @@ export function Node() {
   })();
   const installUpdates = async () => {
     const n = (upd.data || []).length;
+    const kernel = (upd.data || []).some((p) => /kernel/.test(p.Package));
+    // With shell access Tandem installs them itself, the same way Health & updates does, so no
+    // separate Proxmox sign-in is needed. The upgrade console is only the fallback.
+    const me = (status.servers || []).find((x) => x.id === pveId);
+    if (me && me.shell) {
+      const yes = await ui.confirm({
+        title: `Install ${n} update${n === 1 ? '' : 's'} on ${nodes.length > 1 ? 'every node of this cluster' : node}?`,
+        body: `Tandem installs them over its shell access, keeping your configuration files and answering no questions. Running machines keep running.${nodes.length > 1 ? ' The nodes are updated one at a time.' : ''} Follow it on Health & updates.`,
+        warning: kernel ? 'This includes a new kernel, which only takes effect after a restart. Tandem does not restart the host; it reminds you here.' : undefined,
+        action: 'Install updates',
+      });
+      if (yes && (await ui.act(() => fleetAction('start', { servers: [{ id: pveId }], reboot: false }), 'Update started'))) window.location.hash = '/fleet';
+      return;
+    }
     const ok = await ui.confirm({
       title: `Install ${n} update${n === 1 ? '' : 's'} on ${node}?`,
-      body: 'This opens the Proxmox upgrade console in a new tab. Sign in to Proxmox if it asks, then press Y and Enter when it asks to continue. Running machines keep running while packages install.',
-      warning: (upd.data || []).some((p) => /kernel/.test(p.Package)) ? 'This update includes a new kernel. It only takes effect after you restart the host; Tandem will remind you here.' : undefined,
+      body: 'This opens the Proxmox upgrade console in a new tab. It only works if this browser is signed in to the Proxmox web interface: if it shows "No ticket", sign in to Proxmox in that tab and open it again. Press Y and Enter when it asks to continue. Running machines keep running while packages install. (With shell access set up on the Servers page, Tandem installs updates itself instead.)',
+      warning: kernel ? 'This update includes a new kernel. It only takes effect after you restart the host; Tandem will remind you here.' : undefined,
       action: 'Open upgrade console',
     });
     if (!ok) return;
@@ -1684,7 +1698,7 @@ export function Node() {
       </Loading>
       <Section
         title="Updates"
-        hint="Proxmox installs updates in its own upgrade console, because some updates ask questions. Tandem shows what is waiting and what changed, opens that console for you, and tells you when a restart is needed to finish."
+        hint={((status.servers || []).find((x) => x.id === pveId) || {}).shell ? 'Tandem installs updates over its shell access, keeping your configuration files, and tells you when a restart is needed to finish.' : 'Without shell access, updates install in Proxmox\'s own upgrade console, which needs this browser signed in to Proxmox. Set up shell access on the Servers page and Tandem installs them itself.'}
         actions={<><Btn onClick={check}>Check for updates</Btn>{upd.data && upd.data.length > 0 && <Btn kind="primary" onClick={installUpdates}>Install {upd.data.length} update{upd.data.length === 1 ? '' : 's'}</Btn>}</>}
       >
         {reboot && (
