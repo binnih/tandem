@@ -896,7 +896,7 @@ button.bay:hover { border-color: var(--accent); transform: translateY(-1px); }
 :root[data-skin='unifi'] .panel-grid { gap: 8px; margin-bottom: 8px; }
 :root[data-skin='unifi'] .panel + .panel, :root[data-skin='unifi'] .pool-card + .pool-card { margin-top: 8px; }
 /* side by side in a grid the gap does the spacing: a top margin there pushed every card but the first down */
-:root[data-skin='unifi'] .panel-grid > .panel + .panel { margin-top: 0; }
+:root[data-skin='unifi'] :is(.panel-grid, .script-grid) > .panel + .panel { margin-top: 0; }
 :root[data-skin='unifi'] table.t th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; padding: 9px 12px 8px 0; }
 :root[data-skin='unifi'] table.t td { padding: 7px 12px 7px 0; }
 :root[data-skin='unifi'] table.t td.name { font-weight: 500; }
