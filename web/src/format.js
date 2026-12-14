@@ -110,3 +110,20 @@ export function failingJobs(jobs, names = {}) {
   }
   return out;
 }
+
+// Load average in words, measured against the machine's threads: the raw
+// "1.8 1.78 1.65" means nothing to most people. The three numbers stay in the
+// tooltip. Returns { text, title } or null.
+export function loadWords(avg, threads) {
+  if (!Array.isArray(avg) || !avg.length) return null;
+  const [a1, a5, a15] = avg.map(Number);
+  if (!Number.isFinite(a1)) return null;
+  const n = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+  const trend = Number.isFinite(a15) && a15 > 0.2 ? (a1 > a15 * 1.25 ? 'rising' : a1 < a15 * 0.75 ? 'easing off' : 'steady') : 'steady';
+  const raw = [a1, a5, a15].filter(Number.isFinite).map((v) => v.toFixed(2)).join(', ');
+  if (!threads) return { text: `${n(a1)}, ${trend}`, title: `Average number of programs wanting the processor over the last 1, 5 and 15 minutes: ${raw}.` };
+  const per = a1 / threads;
+  const level = per < 0.7 ? 'Light' : per <= 1 ? 'Busy' : 'Overloaded';
+  const text = per <= 1 ? `${level}: ${n(a1)} of ${threads} threads busy, ${trend}` : `${level}: ${n(a1)} for ${threads} threads, work is queueing, ${trend}`;
+  return { text, title: `Average number of programs wanting the processor over the last 1, 5 and 15 minutes: ${raw}. Up to ${threads} (its thread count) is fine on this machine; well above it means work is waiting its turn.` };
+}

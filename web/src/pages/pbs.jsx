@@ -5,7 +5,7 @@ import { useLive } from '../hooks.js';
 import { fromPbs } from '../smart.js';
 import { HostDisks, withShellReports } from './pve.jsx';
 import { HostCron } from './tn2.jsx';
-import { ago, bytes, duration, when } from '../format.js';
+import { ago, bytes, duration, loadWords, when } from '../format.js';
 import { Btn, Facts, HelpDot, Loading, Meter, Page, Search, Section, Status, Table, useUI } from '../ui.jsx';
 import { AreaChart, Ring } from '../charts.jsx';
 
@@ -573,7 +573,7 @@ function PbsHostBody({ d, api, server, shell }) {
                 ['Kernel', (s['current-kernel'] && s['current-kernel'].release) || s.kversion],
                 ['Processor', s.cpuinfo && `${s.cpuinfo.model || 'Processor'} (${s.cpuinfo.cpus} threads)`],
                 ['Running for', s.uptime != null ? duration(s.uptime) : null],
-                ['Load', s.loadavg && s.loadavg.join('  ')],
+                ['Load', (() => { const lw = loadWords(s.loadavg, s.cpuinfo && s.cpuinfo.cpus); return lw && <span title={lw.title}>{lw.text}</span>; })()],
               ]}
             />
           </>

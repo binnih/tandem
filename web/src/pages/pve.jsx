@@ -8,7 +8,7 @@ import { askShell } from './servers.jsx';
 import { useLive } from '../hooks.js';
 import { fromProxmox } from '../smart.js';
 import { SmartReport, diskReason, diskRowClass, smartVerdict } from './tn.jsx';
-import { ago, bytes, duration, pct, when } from '../format.js';
+import { ago, bytes, duration, loadWords, pct, when } from '../format.js';
 import { Btn, Facts, Loading, Md, Meter, Page, Search, Section, Status, Switch, Table, Tabs, useUI } from '../ui.jsx';
 
 import { AreaChart, Ring, SERIES, StackBar } from '../charts.jsx';
@@ -1690,7 +1690,7 @@ export function Node() {
                 ['Kernel', s['current-kernel'] && s['current-kernel'].release],
                 ['Processor', s.cpuinfo && `${s.cpuinfo.model} (${s.cpuinfo.cpus} threads)`],
                 ['Running for', duration(s.uptime)],
-                ['Load', s.loadavg && s.loadavg.join('  ')],
+                ['Load', (() => { const lw = loadWords(s.loadavg, s.cpuinfo && s.cpuinfo.cpus); return lw && <span title={lw.title}>{lw.text}</span>; })()],
               ]}
             />
           </>
