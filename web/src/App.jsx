@@ -394,9 +394,10 @@ function Frame({ status, route, hasPve, hasTn, hasDocker, tnNav, blocked, hideUp
   const skin = useSkin();
   const openTheme = () => ui.view({ title: 'Appearance', content: <ThemePanel /> });
   const groups = [
-    hasPve && { prefix: '/pve', title: 'Proxmox', items: PVE_NAV },
+    // same order as the left menu: Proxmox, TrueNAS, Backup server
+    hasPve && { prefix: '/pve', kind: 'pve', title: 'Proxmox', items: PVE_NAV },
+    hasTn && { prefix: '/tn', kind: 'tn', title: 'TrueNAS', items: tnNav },
     status.servers.some((x) => x.kind === 'pbs') && { prefix: '/pbs', kind: 'pbs', title: 'Backup server', items: PBS_NAV },
-    hasTn && { prefix: '/tn', title: 'TrueNAS', items: tnNav },
   ].filter(Boolean);
   // the backup server's first page answers to /pbs as well
   const navRoute = route === '/pbs' || route === '/pbs/overview' ? '/pbs/host' : route;

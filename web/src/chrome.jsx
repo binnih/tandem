@@ -187,8 +187,13 @@ export function BottomChrome({ skin, title, route, groups, openTheme }) {
                 ))}
               </div>
               <div className="xp-sm-right">
-                {groups[1] && groups[1].items.map(([href, label, icon]) => (
-                  <a key={href} href={`#${href}`}><Ico name={icon} /> {label}</a>
+                {groups.slice(1).map((g, gi) => (
+                  <React.Fragment key={g.prefix}>
+                    {gi > 0 && <hr />}
+                    {g.items.map(([href, label, icon]) => (
+                      <a key={href} href={`#${href}`}><Ico name={icon} /> {label}</a>
+                    ))}
+                  </React.Fragment>
                 ))}
                 <hr />
                 <button type="button" onClick={() => { setStart(false); openTheme(); }}><Ico name="theme" /> Appearance</button>
@@ -208,7 +213,9 @@ export function BottomChrome({ skin, title, route, groups, openTheme }) {
     );
   }
   if (skin === 'macos') {
-    const items = [['/', 'Overview', 'overview', 'd0'], ...groups.flatMap((g, gi) => g.items.map(([href, label, icon]) => [href, label, icon, `d${gi + 1}`]))];
+    // colour by what the group is, not where it sits: Proxmox orange, TrueNAS blue, backup server a deeper orange
+    const TONE = { pve: 'd1', tn: 'd2', pbs: 'd4' };
+    const items = [['/', 'Overview', 'overview', 'd0'], ...groups.flatMap((g) => g.items.map(([href, label, icon]) => [href, label, icon, TONE[g.kind] || 'd3']))];
     return (
       <div className="chrome-bottom mac-dock" role="navigation" aria-label="Dock">
         {items.map(([href, label, icon, tone]) => {

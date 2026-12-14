@@ -1056,6 +1056,7 @@ button.bay:hover { border-color: var(--accent); transform: translateY(-1px); }
 .dock-app.d1 .tile { background: linear-gradient(180deg, #ff9f0a, #e57000); }
 .dock-app.d2 .tile { background: linear-gradient(180deg, #32ade6, #0a66c8); }
 .dock-app.d3 .tile { background: linear-gradient(180deg, #bf5af2, #7d3bd0); }
+.dock-app.d4 .tile { background: linear-gradient(180deg, #ff7a45, #c2410c); }
 .dock-app:hover { transform: scale(1.280) translateY(-4px); }
 .dock-app .tip { position: absolute; bottom: 58px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; padding: 3px 9px; border-radius: 6px; background: light-dark(rgba(245, 245, 245, 0.95), rgba(50, 50, 52, 0.95)); color: light-dark(#111, #fff); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); opacity: 0; pointer-events: none; }
 .dock-app:hover .tip { opacity: 1; }
