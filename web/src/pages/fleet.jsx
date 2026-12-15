@@ -321,7 +321,7 @@ export function Fleet() {
               },
               { key: 'apps', head: 'App updates', sort: (r) => (r.data && r.data.apps) || 0, cell: (r) => (r.s.kind === 'tn' && r.data ? (r.data.apps ? `${r.data.apps} app${r.data.apps === 1 ? '' : 's'}` : <span className="muted">None</span>) : '-') },
               { key: 'deps', head: 'A restart would pause', cell: (r) => (r.s.kind === 'tn' && r.data ? (r.data.running.length ? <Status tone="warn"><span style={{ whiteSpace: 'normal' }}>{r.data.running.length} running machine{r.data.running.length === 1 ? '' : 's'}: {r.data.running.slice(0, 4).join(', ')}{r.data.running.length > 4 ? '…' : ''}</span></Status> : <span className="muted">Nothing on Proxmox</span>) : r.s.kind === 'pve' ? <span className="muted">Its own machines</span> : '-') },
-              { key: 'act', head: '', right: true, cell: (r) => (<div className="row-actions">{canUpdate(r) && <Btn sm kind="primary" onClick={() => startOne(r)}>Update</Btn>}<Btn sm onClick={() => go(r.s, r.s.kind === 'pve' ? '/pve/node' : r.s.kind === 'pbs' ? '/pbs/host' : '/tn/system')}>Open</Btn></div>) },
+              { key: 'act', head: '', right: true, cell: (r) => (canUpdate(r) ? <div className="row-actions"><Btn sm kind="primary" onClick={() => startOne(r)}>Update</Btn></div> : null) },
             ]}
           />
         </Loading>
