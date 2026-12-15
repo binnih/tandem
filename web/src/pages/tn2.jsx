@@ -4,7 +4,7 @@ import { hostCronAction, tn } from '../api.js';
 import { snap, useApi } from '../scope.jsx';
 import { useLive } from '../hooks.js';
 import { bytes } from '../format.js';
-import { Btn, Facts, Loading, Page, Section, Status, Switch, Table, useUI } from '../ui.jsx';
+import { Btn, Facts, Loading, MoreBtn, Page, Section, Status, Switch, Table, useUI } from '../ui.jsx';
 import { AreaChart } from '../charts.jsx';
 import { cronWords } from './tn.jsx';
 
@@ -113,7 +113,7 @@ export function Cron() {
             { key: 'desc', head: 'Task', cls: 'name', cell: (j) => (<>{j.description || 'Unnamed task'}<span className="sub mono">{j.command}</span></>) },
             { key: 'when', head: 'When', cell: (j) => cronWords(j.schedule) },
             { key: 'user', head: 'Runs as', cell: (j) => j.user },
-            { key: 'act', head: '', right: true, cell: (j) => (<div className="row-actions" style={{ alignItems: 'center' }}><Btn sm onClick={() => run(j)}>Run now</Btn><Btn sm onClick={() => form(j)}>Edit</Btn><Btn sm kind="danger" onClick={() => remove(j)}>Delete</Btn><Switch label="Switched on" checked={j.enabled} onChange={(v) => toggle(j, v)} /></div>) },
+            { key: 'act', head: '', right: true, cell: (j) => (<div className="row-actions" style={{ alignItems: 'center' }}><Switch label="Switched on" checked={j.enabled} onChange={(v) => toggle(j, v)} /><MoreBtn label={`Actions for ${j.description || j.command}`} items={() => menuFor(j)} /></div>) },
           ]}
         />
       </Loading>
@@ -198,7 +198,7 @@ export function HostCron({ server, noun = 'host' }) {
             { key: 'when', head: 'When', cell: (j) => (j.schedule && j.schedule.reboot ? 'When the host starts' : j.schedule ? cronWords(j.schedule) : j.spec) },
             { key: 'user', head: 'Runs as', cell: (j) => j.user },
             { key: 'src', head: 'Where it lives', cell: (j) => <span title={canChange(j) ? 'Can be changed here' : 'Comes from an installed package or a file Tandem does not manage: shown and runnable, not changed'}>{where(j)}{!canChange(j) && <span className="sub">View only</span>}</span> },
-            { key: 'act', head: '', right: true, cell: (j) => <div className="row-actions"><Btn sm onClick={() => run(j)}>Run now</Btn></div> },
+            { key: 'act', head: '', right: true, cell: (j) => <div className="row-actions"><MoreBtn label={`Actions for ${j.description || j.command}`} items={() => menuFor(j)} /></div> },
           ]}
         />
       </Loading>

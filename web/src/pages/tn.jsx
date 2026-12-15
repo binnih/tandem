@@ -5,7 +5,7 @@ import { tn } from '../api.js';
 import { snap, useApi } from '../scope.jsx';
 import { useLive } from '../hooks.js';
 import { ago, bytes, duration, pct, toDate, when, cloudFolders } from '../format.js';
-import { Btn, Facts, Loading, Md, Meter, Page, Search, Section, Status, Switch, Table, copyText, useUI } from '../ui.jsx';
+import { Btn, Facts, Loading, Md, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, copyText, useUI } from '../ui.jsx';
 
 import { AreaChart, DriveBays, Ring, SERIES, StackBar, memLegend, memParts } from '../charts.jsx';
 import Term from '../Term.jsx';
@@ -23,6 +23,10 @@ const val = (p) => (p && typeof p === 'object' ? p.value : p);
 
 // Datasets TrueNAS manages for itself. Hidden so beginners do not break them.
 const INTERNAL = /(^|\/)(\.system|\.ix-virt|ix-apps|ix-applications)(\/|$)/;
+
+// a name with a long run of characters and nowhere to wrap (an image hash, a UUID) may break
+// anywhere; ordinary names keep wrapping only between words
+const longRun = (name) => /[^\s/_.-]{28,}/.test(String(name || ''));
 
 export function cronWords(s) {
   if (!s) return '-';
@@ -1108,13 +1112,13 @@ export function Datasets() {
                     <>
                       <Twist path={r.tkey} />
                       <DatasetIcon />
-                      <span>{r.depth === 0 ? r.d.id : r.d.id.split('/').pop()}</span>
+                      <span className={longRun(r.d.id.split('/').pop()) ? 'long-id' : undefined}>{r.depth === 0 ? r.d.id : r.d.id.split('/').pop()}</span>
                     </>
                   ) : (
                     <>
                       <Twist path={r.path} />
                       <FolderIcon />
-                      <span>{r.name}</span>
+                      <span className={longRun(r.name) ? 'long-id' : undefined}>{r.name}</span>
                       <i className="tag kind-dir tree-tag" title="An ordinary folder: its size is part of its dataset">Folder</i>
                     </>
                   )}
@@ -1129,15 +1133,9 @@ export function Datasets() {
             {
               key: 'act', head: '', right: true,
               cell: (r) =>
-                r.kind === 'dataset' ? (
+                r.kind === 'dataset' || r.kind === 'dir' ? (
                   <div className="row-actions">
-                    <Btn sm onClick={() => snapshot(r.d)}>Snapshot</Btn>
-                    <Btn sm onClick={(e) => ui.menu(e, [r.d.type !== 'VOLUME' && { label: 'New dataset inside', onClick: () => create(r.d) }, r.mount && { label: 'New folder inside', onClick: () => addFolder(r.mount) }])}>Add inside</Btn>
-                    {r.d.id.includes('/') && <Btn sm kind="danger" onClick={() => remove(r.d)}>Delete</Btn>}
-                  </div>
-                ) : r.kind === 'dir' ? (
-                  <div className="row-actions">
-                    <Btn sm onClick={() => addFolder(r.path)}>Add folder inside</Btn>
+                    <MoreBtn label={`Actions for ${r.kind === 'dataset' ? r.d.id : r.name}`} items={() => menuFor(r)} />
                   </div>
                 ) : null,
             },
@@ -2076,9 +2074,7 @@ export function Machines() {
               cell: (r) => (
                 <div className="row-actions">
                   {!r.running && <Btn sm kind="primary" onClick={() => power(r, 'start')}>Start</Btn>}
-                  <button type="button" className="btn sm more-btn" aria-label={`Actions for ${r.name}`} title="Everything you can do with it. Right-clicking the row opens the same list." onClick={(e) => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); ui.menu({ preventDefault() {}, stopPropagation() {}, clientX: b.right - 8, clientY: b.bottom + 4 }, menuFor(r)); }}>
-                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="3" r="1.5" fill="currentColor" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><circle cx="8" cy="13" r="1.5" fill="currentColor" /></svg>
-                  </button>
+                  <MoreBtn label={`Actions for ${r.name}`} items={() => menuFor(r)} />
                 </div>
               ),
             },

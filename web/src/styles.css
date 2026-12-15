@@ -688,6 +688,8 @@ table.t tr.row-dataset td.name { font-weight: 700; }
 
 /* ---------- Right-click menu ---------- */
 .ctx { position: fixed; z-index: 80; min-width: 210px; padding: 7px; border-radius: 14px; background: var(--glass-strong); border: 1px solid var(--glass-border); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
+/* opened as a popover so it lands in the browser's top layer, above a modal <dialog>; undo the popover defaults */
+.ctx[popover] { position: fixed; inset: auto; margin: 0; overflow: visible; color: inherit; }
 .ctx button { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 8px 12px; border-radius: 9px; font-size: 13.5px; cursor: pointer; color: var(--ink); }
 .ctx button:hover, .ctx button:focus-visible { background: var(--hover); }
 .ctx button.danger { color: var(--bad); }
@@ -1957,3 +1959,6 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
 .ports { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; }
 .port-link { color: var(--accent); text-decoration: none; font-family: var(--mono, monospace); font-size: 13px; white-space: nowrap; }
 .port-link:hover, .port-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+
+/* a long hash or ID in a tree name breaks anywhere instead of pushing the table off the right edge */
+.tree-cell > span.long-id, .tree-cell > span.long-id:not(.muted) { overflow-wrap: anywhere !important; word-break: break-all !important; min-width: 0; }

@@ -309,6 +309,27 @@ export function Search({ value, onChange, placeholder }) {
   );
 }
 
+// The row's quiet "more" button: three dots that open the same list as
+// right-clicking the row, so a table keeps one action column instead of a row of buttons.
+export function MoreBtn({ label, items }) {
+  const ui = useUI();
+  return (
+    <button
+      type="button"
+      className="btn sm more-btn"
+      aria-label={label}
+      title="Everything you can do with it. Right-clicking the row opens the same list."
+      onClick={(e) => {
+        e.stopPropagation();
+        const b = e.currentTarget.getBoundingClientRect();
+        ui.menu({ preventDefault() {}, stopPropagation() {}, clientX: b.right - 8, clientY: b.bottom + 4 }, typeof items === 'function' ? items() : items);
+      }}
+    >
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="3" r="1.5" fill="currentColor" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><circle cx="8" cy="13" r="1.5" fill="currentColor" /></svg>
+    </button>
+  );
+}
+
 export function Btn({ kind = '', sm, onClick, children, ...rest }) {
   return (
     <button
@@ -771,7 +792,7 @@ export function UIProvider({ children }) {
       {dialog && dialog.kind === 'view' && <ViewDialog spec={dialog.spec} done={dialog.done} />}
       {dialog && dialog.kind === 'custom' && <Modal wide onClose={() => dialog.done(null)}>{dialog.spec(dialog.done)}</Modal>}
       {menu && (
-        <div className="ctx" role="menu" style={{ left: menu.x, top: menu.y }} onContextMenu={(e) => e.preventDefault()}>
+        <div className="ctx" role="menu" popover="manual" ref={(el) => { try { if (el && !el.matches(':popover-open')) el.showPopover(); } catch { /* older browser: plain fixed position */ } }} style={{ left: menu.x, top: menu.y }} onContextMenu={(e) => e.preventDefault()}>
           {menu.items.map((it, i) =>
             it === '-' ? (
               <div key={i} className="ctx-sep" />

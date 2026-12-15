@@ -6,7 +6,7 @@ import { fromPbs } from '../smart.js';
 import { HostDisks, withShellReports } from './pve.jsx';
 import { HostCron } from './tn2.jsx';
 import { ago, bytes, duration, loadWords, when } from '../format.js';
-import { Btn, Facts, HelpDot, Loading, Meter, Page, Search, Section, Status, Table, useUI } from '../ui.jsx';
+import { Btn, Facts, HelpDot, Loading, Meter, MoreBtn, Page, Search, Section, Status, Table, useUI } from '../ui.jsx';
 import { AreaChart, Ring } from '../charts.jsx';
 
 // Proxmox Backup Server: what Proxmox VE never tells you about your backups. Whether they
@@ -304,7 +304,8 @@ export function PbsJobs() {
         ];
         const noPrune = d.stores.filter((s) => !s.error && !d.prune.some((j) => j.store === s.store));
         const noVerify = d.stores.filter((s) => !s.error && !d.verify.some((j) => j.store === s.store));
-        const menu = (j, e) => ui.menu(e, [d.canChange && { label: 'Run now', onClick: j.run }, d.canChange && j.edit && { label: 'Change', onClick: j.edit }, d.canChange && j.remove && '-', d.canChange && j.remove && { label: 'Remove', danger: true, onClick: j.remove }]);
+        const jobMenu = (j) => [d.canChange && { label: 'Run now', onClick: j.run }, d.canChange && j.edit && { label: 'Change', onClick: j.edit }, d.canChange && j.remove && '-', d.canChange && j.remove && { label: 'Remove', danger: true, onClick: j.remove }];
+        const menu = (j, e) => ui.menu(e, jobMenu(j));
         return (
           <>
             {!d.canChange && <NoRights />}
@@ -321,7 +322,7 @@ export function PbsJobs() {
                   { key: 'schedule', head: 'When', help: 'pbs-when', cell: (j) => (j.schedule ? scheduleWords(j.schedule) : <Status tone="warn">Not scheduled</Status>) },
                   { key: 'state', head: 'Last run', help: 'pbs-last', sort: (j) => j.end || 0, cell: (j) => <RunState state={j.state} end={j.end} /> },
                   { key: 'next', head: 'Next run', help: 'pbs-next', sort: (j) => j.next || 0, cell: (j) => (j.next ? when(j.next) : '-') },
-                  { key: 'act', head: '', right: true, cell: (j) => (d.canChange ? <div className="row-actions">{j.edit && <Btn sm onClick={j.edit} title="Change when it runs and what it does">Change</Btn>}<Btn sm onClick={j.run} title="Start it right away, once. Its normal schedule stays as it is.">Run now</Btn></div> : null) },
+                  { key: 'act', head: '', right: true, cell: (j) => (d.canChange ? <div className="row-actions"><MoreBtn label={`Actions for ${j.what}`} items={() => jobMenu(j)} /></div> : null) },
                 ]}
               />
             </Section>
@@ -340,6 +341,7 @@ function Verified({ v }) {
   return <Status tone={v.state === 'ok' ? 'good' : 'bad'}>{v.state === 'ok' ? 'Readable' : 'FAILED'}</Status>;
 }
 function MachineBackups({ api, store, group, can, canVerify, changed }) {
+  const ui = useUI();
   const [rows, setRows] = useState(group.snaps);
   const [busy, setBusy] = useState({}); // backup-time -> 'verify' | 'protect'
   const [note, setNote] = useState(null); // { ok, text }: said here, because a message behind this window would not be seen
@@ -403,18 +405,27 @@ function MachineBackups({ api, store, group, can, canVerify, changed }) {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // one list for the row's right-click and its "more" button
+  const backupMenu = (b) => {
+    const working = !!busy[b['backup-time']];
+    return [
+      canVerify && { label: busy[b['backup-time']] === 'verify' ? 'Being checked…' : 'Verify now', disabled: working, onClick: () => verify(b) },
+      can && { label: b.protected ? 'Unprotect (pruning may remove it)' : 'Protect (never pruned)', disabled: working, onClick: () => protect(b) },
+    ];
+  };
   return (
     <>
       {note && <div className={`banner ${note.ok ? 'good' : 'bad'}`} style={{ marginBottom: 12 }}>{note.text}</div>}
       <Table
         rows={rows}
         rowKey={(b) => b['backup-time']}
+        onContext={(b, e) => ui.menu(e, backupMenu(b))}
         cols={[
           { key: 'when', head: 'Taken', help: 'pbs-taken', sort: (b) => b['backup-time'], cell: (b) => (<>{when(b['backup-time'])}<span className="sub">{ago(b['backup-time'])}</span></>) },
           { key: 'size', head: 'Size', help: 'pbs-size', cls: 'num', right: true, sort: (b) => b.size || 0, cell: (b) => (b.size ? bytes(b.size) : '-') },
           { key: 'ver', head: 'Checked', help: 'pbs-checked', cell: (b) => (busy[b['backup-time']] === 'verify' ? <Status tone="warn">Being checked…</Status> : <Verified v={b.verification} />) },
           { key: 'prot', head: 'Protected', help: 'pbs-protected', cell: (b) => (b.protected ? <Status tone="good">Kept forever</Status> : <span className="muted">No</span>) },
-          { key: 'act', head: '', right: true, cell: (b) => (<div className="row-actions">{canVerify && <Btn sm disabled={!!busy[b['backup-time']]} onClick={() => verify(b)} title="Read this backup back from disk now and check every piece. This can take a few minutes for a large machine.">{busy[b['backup-time']] === 'verify' ? 'Verifying…' : 'Verify now'}</Btn>}{can && <Btn sm disabled={!!busy[b['backup-time']]} onClick={() => protect(b)} title="A protected backup is never removed by pruning">{b.protected ? 'Unprotect' : 'Protect'}</Btn>}</div>) },
+          { key: 'act', head: '', right: true, cell: (b) => (can || canVerify ? <div className="row-actions"><MoreBtn label={`Actions for the backup of ${when(b['backup-time'])}`} items={() => backupMenu(b)} /></div> : null) },
         ]}
       />
     </>

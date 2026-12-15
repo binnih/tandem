@@ -3,7 +3,7 @@ import { pveOf, setServer, tnOf } from '../api.js';
 import { StatusCtx } from '../ctx.js';
 import { useLive } from '../hooks.js';
 import { ago, bytes, duration, pct, toDate } from '../format.js';
-import { Btn, EmbedCtx, Loading, Meter, Page, Search, Section, Status, Table, useUI } from '../ui.jsx';
+import { Btn, EmbedCtx, Loading, Meter, MoreBtn, Page, Search, Section, Status, Table, useUI } from '../ui.jsx';
 import { ApiScope, ServerScope } from '../scope.jsx';
 import { MigrateGuest } from './transfer.jsx';
 import { Ring } from '../charts.jsx';
@@ -75,6 +75,16 @@ export function AllGuests() {
     setTimeout(st.reload, 2500);
     setTimeout(st.reload, 8000);
   };
+  // one list for the row's right-click and its "more" button
+  const guestMenu = (g) => [
+            { label: `Open on ${g.server.name}`, onClick: () => open(g) },
+            { label: 'Move to another node', onClick: () => ui.custom((close) => <MigrateGuest guest={g} from={g.server} servers={status.servers.filter((x) => x.kind === 'pve')} close={close} />).then((ok) => ok && st.reload()) },
+            '-',
+            g.status !== 'running' && { label: 'Start', onClick: power(g, 'start', 'starting') },
+            g.status === 'running' && { label: 'Restart', onClick: power(g, 'reboot', 'restarting') },
+            g.status === 'running' && { label: 'Shut down', onClick: power(g, 'shutdown', 'shutting down') },
+            g.status === 'running' && { label: 'Force stop', danger: true, onClick: power(g, 'stop', 'force stopped') },
+  ];
   return (
     <Page scope="pve" eyebrow={`Proxmox · ${scopeWord(status, 'pve')}`} title="Virtual machines & containers" lede={`Everything running on your ${servers.length} Proxmox servers, in one list. Choose a machine to open it on its own server.`}>
       {st.data && <Unreachable down={st.data.down} />}
@@ -104,15 +114,7 @@ export function AllGuests() {
           rows={rows}
           rowKey={(g) => `${g.server.id}/${g.id}`}
           onRow={open}
-          onContext={(g, e) => ui.menu(e, [
-            { label: `Open on ${g.server.name}`, onClick: () => open(g) },
-            { label: 'Move to another node', onClick: () => ui.custom((close) => <MigrateGuest guest={g} from={g.server} servers={status.servers.filter((x) => x.kind === 'pve')} close={close} />).then((ok) => ok && st.reload()) },
-            '-',
-            g.status !== 'running' && { label: 'Start', onClick: power(g, 'start', 'starting') },
-            g.status === 'running' && { label: 'Restart', onClick: power(g, 'reboot', 'restarting') },
-            g.status === 'running' && { label: 'Shut down', onClick: power(g, 'shutdown', 'shutting down') },
-            g.status === 'running' && { label: 'Force stop', danger: true, onClick: power(g, 'stop', 'force stopped') },
-          ])}
+          onContext={(g, e) => ui.menu(e, guestMenu(g))}
           empty="No virtual machines or containers match"
           cols={[
             { key: 'pick', head: '', width: 34, sort: (g) => (picked.has(keyOf(g)) ? 0 : 1), cell: (g) => <input type="checkbox" aria-label={`Select ${g.name || g.vmid}`} checked={picked.has(keyOf(g))} onClick={(e) => e.stopPropagation()} onChange={() => flip(g)} /> },
@@ -128,7 +130,8 @@ export function AllGuests() {
               key: 'act', head: '', right: true,
               cell: (g) => (
                 <div className="row-actions">
-                  {g.status === 'running' ? (<><Btn sm onClick={power(g, 'reboot', 'restarting')}>Restart</Btn><Btn sm onClick={power(g, 'shutdown', 'shutting down')}>Shut down</Btn></>) : <Btn sm kind="primary" onClick={power(g, 'start', 'starting')}>Start</Btn>}
+                  {g.status !== 'running' && <Btn sm kind="primary" onClick={power(g, 'start', 'starting')}>Start</Btn>}
+                  <MoreBtn label={`Actions for ${g.name || g.vmid}`} items={() => guestMenu(g)} />
                 </div>
               ),
             },

@@ -9,7 +9,7 @@ import { useLive } from '../hooks.js';
 import { fromProxmox } from '../smart.js';
 import { SmartReport, diskReason, diskRowClass, smartVerdict } from './tn.jsx';
 import { ago, bytes, duration, loadWords, pct, when } from '../format.js';
-import { Btn, Facts, Loading, Md, Meter, Page, Search, Section, Status, Switch, Table, Tabs, useUI } from '../ui.jsx';
+import { Btn, Facts, Loading, Md, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, Tabs, useUI } from '../ui.jsx';
 
 import { AreaChart, Ring, SERIES, StackBar } from '../charts.jsx';
 import Term from '../Term.jsx';
@@ -218,6 +218,19 @@ export function Guests() {
   );
   const running = all.filter((g) => g.status === 'running').length;
 
+  // one list for the row's right-click and its "more" button
+  const guestMenu = (g) => {
+    const a = powerActions(ui, g, st.reload);
+    return [
+      { label: 'Open', onClick: () => (window.location.hash = `/pve/guest/${g.node}/${g.type}/${g.vmid}`) },
+      { label: 'Move to another node', onClick: () => migrateGuest(ui, status, g, st.reload) },
+      '-',
+      g.status !== 'running' && { label: 'Start', onClick: a.start },
+      g.status === 'running' && { label: 'Restart', onClick: a.reboot },
+      g.status === 'running' && { label: 'Shut down', onClick: a.shutdown },
+      g.status === 'running' && { label: 'Force stop', danger: true, onClick: a.stop },
+    ];
+  };
   return (
     <Page
       scope="pve"
@@ -257,18 +270,7 @@ export function Guests() {
           rows={rows}
           rowKey={(g) => g.id}
           onRow={(g) => (window.location.hash = `/pve/guest/${g.node}/${g.type}/${g.vmid}`)}
-          onContext={(g, e) => {
-            const a = powerActions(ui, g, st.reload);
-            ui.menu(e, [
-              { label: 'Open', onClick: () => (window.location.hash = `/pve/guest/${g.node}/${g.type}/${g.vmid}`) },
-              { label: 'Move to another node', onClick: () => migrateGuest(ui, status, g, st.reload) },
-              '-',
-              g.status !== 'running' && { label: 'Start', onClick: a.start },
-              g.status === 'running' && { label: 'Restart', onClick: a.reboot },
-              g.status === 'running' && { label: 'Shut down', onClick: a.shutdown },
-              g.status === 'running' && { label: 'Force stop', danger: true, onClick: a.stop },
-            ]);
-          }}
+          onContext={(g, e) => ui.menu(e, guestMenu(g))}
           empty="No virtual machines or containers match"
           cols={[
             { key: 'kind', head: 'Kind', width: 96, sort: (g) => g.type, cell: (g) => <KindBadge type={g.type} /> },
@@ -280,21 +282,12 @@ export function Guests() {
             { key: 'up', head: 'Running for', cls: 'num hide-below-1400', hideBelow: 1400, sort: (g) => (g.status === 'running' ? g.uptime || 0 : null), cell: (g) => (g.status === 'running' ? duration(g.uptime) : '-') },
             {
               key: 'act', head: '', right: true,
-              cell: (g) => {
-                const a = powerActions(ui, g, st.reload);
-                return (
-                  <div className="row-actions">
-                    {g.status === 'running' ? (
-                      <>
-                        <Btn sm onClick={a.reboot}>Restart</Btn>
-                        <Btn sm onClick={a.shutdown}>Shut down</Btn>
-                      </>
-                    ) : (
-                      <Btn sm kind="primary" onClick={a.start}>Start</Btn>
-                    )}
-                  </div>
-                );
-              },
+              cell: (g) => (
+                <div className="row-actions">
+                  {g.status !== 'running' && <Btn sm kind="primary" onClick={powerActions(ui, g, st.reload).start}>Start</Btn>}
+                  <MoreBtn label={`Actions for ${g.name || g.vmid}`} items={() => guestMenu(g)} />
+                </div>
+              ),
             },
           ]}
         />
