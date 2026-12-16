@@ -1962,3 +1962,16 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
 
 /* a long hash or ID in a tree name breaks anywhere instead of pushing the table off the right edge */
 .tree-cell > span.long-id, .tree-cell > span.long-id:not(.muted) { overflow-wrap: anywhere !important; word-break: break-all !important; min-width: 0; }
+
+/* Phones: the rail folds into one bar (logo, current page, menu button). The menu opens below it. */
+.rail-burger, .rail-where { display: none; }
+@media (max-width: 860px) {
+  :root[data-skin] .rail { flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-start !important; gap: 0 8px !important; }
+  :root[data-skin] .rail > .brand { padding: 2px 4px; margin: 0; }
+  .rail-where { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--muted); text-align: right; }
+  .rail-burger { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--ink); cursor: pointer; flex: none; }
+  .rail-burger:hover, .rail-burger:focus-visible { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+  :root[data-skin] .rail:not(.open) > :not(.brand, .rail-where, .rail-burger) { display: none !important; }
+  :root[data-skin] .rail.open > :not(.brand, .rail-where, .rail-burger) { flex: 1 1 100%; width: 100%; }
+  :root[data-skin] .rail.open > .rail-where { visibility: hidden; }
+}

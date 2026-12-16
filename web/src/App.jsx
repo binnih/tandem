@@ -390,6 +390,9 @@ export default function App() {
 // The frame around every page. Themes add their own chrome here (top bars,
 // window title bars, docks, taskbars); see chrome.jsx.
 function Frame({ status, route, hasPve, hasTn, hasDocker, tnNav, blocked, hideUpdate, setHideUpdate }) {
+  // phones: the side menu folds into a bar with a menu button, and closes again on every page change
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => { setMenuOpen(false); }, [route]);
   const ui = useUI();
   const skin = useSkin();
   const openTheme = () => ui.view({ title: 'Appearance', content: <ThemePanel /> });
@@ -429,11 +432,17 @@ function Frame({ status, route, hasPve, hasTn, hasDocker, tnNav, blocked, hideUp
         <TopChrome skin={skin} title={title} section={section} openTheme={openTheme} />
         <div className={`shell ${sideGroup ? 'has-side' : ''}`}>
           {hasBar && <div className="winhead"><WindowBar skin={skin} title={title} section={section} route={route} /></div>}
-          <aside className="rail">
+          <aside className={`rail ${menuOpen ? 'open' : ''}`}>
             <a className="brand" href="#/" style={{ textDecoration: 'none' }}>
               <Mark size={26} />
               <span className="brand-mark">Tandem</span>
             </a>
+            <span className="rail-where" aria-hidden="true">{title}</span>
+            <button type="button" className="rail-burger" aria-label={menuOpen ? 'Close the menu' : 'Open the menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+              </svg>
+            </button>
             <nav className="nav">
               <a href="#/" className={route === '/' ? 'on' : ''} title="Overview">
                 <span className="nav-ico"><Ico name="overview" /></span>
