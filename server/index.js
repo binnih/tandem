@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { walk, writeZip } from './zip.js';
 import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ import { makeHostCron } from './hostcron.js';
 import { sshExec } from './ssh.js';
 import { makeHostSmart } from './hostsmart.js';
 
-const VERSION = '0.35.1';
+const VERSION = '0.36.0';
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dist');
 
 const versionCheck = makeVersionCheck({ current: VERSION, enabled: config.updateCheck.enabled, url: config.updateCheck.url });
@@ -65,6 +66,7 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
 };
 
 function send(res, status, body, headers = {}) {
@@ -592,7 +594,7 @@ if (config.demo && config.demoResetMinutes > 0) {
 // whoever restarts Tandem can wait for them instead of cutting one off halfway.
 let working = 0;
 
-const server = http.createServer((req, res) => {
+const server = (config.tls ? (fn) => https.createServer(config.tls, fn) : (fn) => http.createServer(fn))((req, res) => {
   const { pathname } = new URL(req.url, 'http://x');
   if (req.method === 'POST' && pathname.startsWith('/api/')) { working += 1; res.on('close', () => { working -= 1; }); }
   if (pathname === '/api/health') return send(res, 200, { ok: true });
@@ -648,7 +650,7 @@ const server = http.createServer((req, res) => {
 attachShell(server, { config: { ...config, shell: config.shell || config.demo }, servers, dockerTarget: dockerSock, hostAllowed, audit, community });
 
 server.listen(config.port, () => {
-  console.log(`Tandem ${VERSION} listening on :${config.port}${config.demo ? ' (DEMO MODE, fake data)' : ''}${config.readOnly ? ' (read-only)' : ''}${config.shell && !config.readOnly ? ' (shells ENABLED)' : ''}`);
+  console.log(`Tandem ${VERSION} listening on ${config.tls ? 'https' : 'http'} :${config.port}${config.demo ? ' (DEMO MODE, fake data)' : ''}${config.readOnly ? ' (read-only)' : ''}${config.shell && !config.readOnly ? ' (shells ENABLED)' : ''}`);
   if (!config.demo) {
     const all = servers.list();
     console.log(all.length ? `  Servers: ${all.map((x) => `${x.name} (${x.kind === 'pve' ? 'Proxmox' : 'TrueNAS'}, ${x.url})`).join(', ')}` : '  No servers yet: open Tandem in a browser to add your first one.');

@@ -7,8 +7,21 @@ function bool(v, dflt) {
   return /^(1|true|yes|on)$/i.test(v.trim());
 }
 
+function tlsFiles(cert, key) {
+  if (!cert && !key) return null;
+  if (!cert || !key) throw new Error('HTTPS needs both TLS_CERT and TLS_KEY (paths to the certificate and its key).');
+  try {
+    return { cert: fs.readFileSync(cert), key: fs.readFileSync(key) };
+  } catch (e) {
+    throw new Error(`Cannot read the HTTPS certificate or key: ${e.message}`);
+  }
+}
+
 export const config = {
   port: Number(env.PORT) || 8080,
+  // Optional HTTPS: paths to a certificate (full chain) and its key, in PEM. Needed for
+  // "Install app" on Android and desktop browsers, which only offer it over HTTPS.
+  tls: tlsFiles(env.TLS_CERT, env.TLS_KEY),
   demo: bool(env.DEMO_MODE, false),
   readOnly: bool(env.READ_ONLY, false),
   shell: bool(env.ENABLE_SHELL, false),

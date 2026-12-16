@@ -252,7 +252,7 @@ Image tags:
 | Tag | What you get |
 |---|---|
 | `latest` | The newest build of `main`. Moves often |
-| `0.35.1` | Exactly that release. Never changes |
+| `0.36.0` | Exactly that release. Never changes |
 | `0.16` | The newest `0.16.x` release |
 
 Watchtower and similar tools work with `latest`. Pin a version tag if you would rather update
@@ -306,10 +306,25 @@ on purpose.
 | `SCRIPT_ICONS` | `false` = no app icons in the script library (they are fetched by the server from the selfh.st icon collection) |
 | `UPDATE_CHECK` | `false` = never ask GitHub whether a newer Tandem exists (default: checks every 12 hours, sends nothing about you) |
 | `PORT` | Port inside the container (default 8080) |
+| `TLS_CERT`, `TLS_KEY` | Paths (inside the container) to a certificate with its full chain and its key, in PEM. Tandem then serves HTTPS instead of HTTP on the same port. Needed to install it as an app on Android and desktop; see below |
 
 Servers, their keys and whether to check their certificates are set in the web interface under **Servers**, not here.
 Notifications are set up under **Notifications** in the web interface. Their addresses are kept in `notify.json` in the data folder (readable by the container only), and never shown again in full. `APPRISE_BIN` points Tandem at a different Apprise program if you build your own image.
 
+
+## Install it as an app
+
+Tandem can be installed like an app: its own icon on the home screen or desktop, its own window, no browser bars.
+
+- **iPhone and iPad:** open Tandem in Safari, tap Share, then **Add to Home Screen**. This works over plain HTTP too.
+- **Android (Chrome) and desktop (Chrome, Edge):** the browser menu offers **Install app** (or an install icon in the address bar). Browsers only offer this when the page comes over **HTTPS**, or from `localhost`. Over plain `http://192.168.x.x` you get at most a shortcut that opens in a normal tab.
+
+For HTTPS you need a certificate your devices already trust. A self-signed one is not enough: browsers will not run an app's background part on a page with a certificate warning. Two ways:
+
+1. **A reverse proxy you already run** (Nginx Proxy Manager, Caddy, Traefik) with a certificate for a name such as `tandem.example.com`, pointed at Tandem. Add that name to `ALLOWED_HOSTS`. Keep it reachable only from your own network or VPN (an access list in the proxy): Tandem has no login of its own.
+2. **Tandem itself**: give it the certificate and key with `TLS_CERT` and `TLS_KEY` (mount them into the container, readable by it). A Let's Encrypt certificate for a name in your own domain works even when the name points at a private address, if you get it with the DNS challenge.
+
+The app keeps nothing on the device: every screen is read live from your servers, and when the device cannot reach Tandem it says so instead of showing an old copy.
 
 ## Security: read this
 

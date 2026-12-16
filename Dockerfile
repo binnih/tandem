@@ -32,5 +32,5 @@ COPY --from=web /build/web/dist /app/web/dist
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD wget -qO- http://127.0.0.1:${PORT}/api/health >/dev/null || exit 1
+  CMD node healthcheck.js
 CMD ["node", "index.js"]
