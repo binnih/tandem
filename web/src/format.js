@@ -127,3 +127,18 @@ export function loadWords(avg, threads) {
   const text = per <= 1 ? `${level}: ${n(a1)} of ${threads} threads busy, ${trend}` : `${level}: ${n(a1)} for ${threads} threads, work is queueing, ${trend}`;
   return { text, title: `Average number of programs wanting the processor over the last 1, 5 and 15 minutes: ${raw}. Up to ${threads} (its thread count) is fine on this machine; well above it means work is waiting its turn.` };
 }
+
+// TrueNAS writes some alert texts as HTML for its own web page ("...lost.<br><br>UPS
+// Statistics: ..."). Tandem shows them as text: line breaks become real ones, any other
+// tag goes, and the common entities are decoded.
+export function alertText(a) {
+  const raw = String((a && (a.formatted || a.text)) ?? a ?? '');
+  return raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

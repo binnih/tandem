@@ -2,7 +2,7 @@ import React, { useContext } from 'react';
 import { dockerOf, pveOf, tnOf } from '../api.js';
 import { StatusCtx } from '../ctx.js';
 import { useLive } from '../hooks.js';
-import { WATCHED_JOBS, ago, bytes, duration, failingJobs, pct } from '../format.js';
+import { ago, alertText, bytes, duration, failingJobs, pct, WATCHED_JOBS } from '../format.js';
 import { Loading, Meter, Page, Section, Status, Table } from '../ui.jsx';
 import { nasDependents, pendingRestart } from '../links.js';
 import { AreaChart, Ring, memParts } from '../charts.jsx';
@@ -172,9 +172,9 @@ function TrueNASHost({ server, useDocker }) {
       ...sickDisks.map(({ m, v }) => ({ tone: v.tone, text: `Disk ${m.name}${m.serial ? ` (${m.serial})` : ''} ${v.tone === 'bad' ? 'is failing' : 'needs watching'}: ${diskReason(v)}`, href: '#/tn/storage' })),
       ...d.pools.filter((p) => !(p.status === 'ONLINE' && p.healthy)).map((p) => ({ tone: 'bad', text: `Pool ${p.name} is ${String(p.status).toLowerCase()}`, href: '#/tn/storage' })),
       ...d.pools.filter((p) => pct(p.allocated, p.size) >= 80 && !active.some((a) => String(a.formatted).includes(`"${p.name}"`) && /space|usage|full/i.test(a.formatted))).map((p) => ({ tone: 'warn', text: `Pool ${p.name} is ${pct(p.allocated, p.size).toFixed(0)}% full. ZFS slows down above 80%.`, href: '#/tn/storage' })),
-      ...serious.slice(0, 4).map((a) => ({ tone: ALERT_TONE[a.level] || 'warn', text: String(a.formatted).split('\n')[0].slice(0, 160), href: '#/tn/alerts' })),
+      ...serious.slice(0, 4).map((a) => ({ tone: ALERT_TONE[a.level] || 'warn', text: alertText(a).split('\n')[0].slice(0, 160), href: '#/tn/alerts' })),
       ...(serious.length > 4 ? [{ tone: 'warn', text: `and ${serious.length - 4} more warnings`, href: '#/tn/alerts', cta: 'See all' }] : []),
-      ...(notices.length ? [{ tone: 'off', text: `${notices.length} notice${notices.length === 1 ? '' : 's'} for information only (${String(notices[0].formatted).split('\n')[0].slice(0, 70)}${notices.length > 1 ? ', …' : ''})`, href: '#/tn/alerts', cta: 'Read' }] : []),
+      ...(notices.length ? [{ tone: 'off', text: `${notices.length} notice${notices.length === 1 ? '' : 's'} for information only (${alertText(notices[0]).split('\n')[0].slice(0, 70)}${notices.length > 1 ? ', …' : ''})`, href: '#/tn/alerts', cta: 'Read' }] : []),
     ];
     body = (
       <>

@@ -20,6 +20,15 @@ const PBS_SNAPS_MS = 30 * 60000; // backup verification results (one listing per
 const HISTORY = 40;
 
 // What a person can tick. Problems are checked every few minutes.
+// TrueNAS writes some alert texts as HTML for its own page; a notification is plain text.
+function plainAlert(t) {
+  return String(t)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .trim();
+}
+
 export const EVENTS = [
   { id: 'unreachable', group: 'problems', on: true, label: 'A server stops answering', help: 'Tandem cannot reach a Proxmox, TrueNAS or backup server for two checks in a row.' },
   { id: 'cluster', group: 'problems', on: true, label: 'A Proxmox node goes offline, or a cluster loses quorum', help: 'In a cluster, too few nodes online means Proxmox refuses changes.' },
@@ -205,7 +214,7 @@ export function makeNotify({ servers, dataDir, demo, versionCheck }) {
             add(spec, 'jobs', `job:${k}`, j.method === 'cronjob.run' ? 'warn' : 'bad', `${word[j.method]} "${String(names[j.method][id] || ((/CronTask "([^"]+)"/.exec(String(j.error || '')) || [])[1]) || `#${id}`).slice(0, 80)}" is failing: ${why}`);
           }
           for (const a of alerts.filter((x) => !x.dismissed && !/^(INFO|NOTICE)$/.test(String(x.level)))) {
-            add(spec, 'alerts', `alert:${a.uuid || a.id || a.formatted}`, /CRIT|ALERT|EMERG|ERROR/.test(String(a.level)) ? 'bad' : 'warn', String(a.formatted || a.text || 'Alert').split('\n')[0].slice(0, 200));
+            add(spec, 'alerts', `alert:${a.uuid || a.id || a.formatted}`, /CRIT|ALERT|EMERG|ERROR/.test(String(a.level)) ? 'bad' : 'warn', plainAlert(a.formatted || a.text || 'Alert').split('\n')[0].slice(0, 200));
           }
         } else if (spec.kind === 'pbs') {
           const [usage, tasks] = await Promise.all([

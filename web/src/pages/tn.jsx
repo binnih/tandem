@@ -4,7 +4,7 @@ import { nasDependents } from '../links.js';
 import { tn } from '../api.js';
 import { snap, useApi } from '../scope.jsx';
 import { useLive } from '../hooks.js';
-import { ago, bytes, duration, pct, toDate, when, cloudFolders } from '../format.js';
+import { ago, alertText, bytes, cloudFolders, duration, pct, toDate, when } from '../format.js';
 import { Btn, Facts, Loading, Md, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, copyText, useUI } from '../ui.jsx';
 
 import { AreaChart, DriveBays, Ring, SERIES, StackBar, memLegend, memParts } from '../charts.jsx';
@@ -2175,7 +2175,7 @@ export function Alerts() {
   };
   const cols = (dismiss) => [
     { key: 'level', head: 'Level', width: 120, cell: (a) => <Status tone={ALERT_TONE[a.level] || 'off'}>{String(a.level).charAt(0) + String(a.level).slice(1).toLowerCase()}</Status> },
-    { key: 'text', head: 'What TrueNAS says', cell: (a) => <span style={{ whiteSpace: 'pre-wrap' }}>{a.formatted}</span> },
+    { key: 'text', head: 'What TrueNAS says', cell: (a) => <span style={{ whiteSpace: 'pre-wrap' }}>{alertText(a)}</span> },
     { key: 'when', head: 'Since', sort: (a) => { const d = a.datetime; return d && typeof d === 'object' ? d.$date : d; }, cell: (a) => ago(a.datetime) },
     { key: 'act', head: '', right: true, cell: (a) => <Btn sm onClick={() => set(a, dismiss)}>{dismiss ? 'Dismiss' : 'Restore'}</Btn> },
   ];

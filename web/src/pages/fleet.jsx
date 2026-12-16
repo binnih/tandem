@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { fleetAction, hostCronAction, pbsOf, pveOf, tnOf } from '../api.js';
 import { StatusCtx } from '../ctx.js';
 import { useLive } from '../hooks.js';
-import { WATCHED_JOBS, ago, cloudFolders, failingJobs } from '../format.js';
+import { ago, alertText, cloudFolders, failingJobs, WATCHED_JOBS } from '../format.js';
 import { nasDependents, pendingRestart } from '../links.js';
 import { Btn, Loading, Page, Section, Status, Table, useUI } from '../ui.jsx';
 import { askShell } from './servers.jsx';
@@ -145,7 +145,7 @@ export function Fleet() {
       }
       pools.filter((x) => !(x.status === 'ONLINE' && x.healthy)).forEach((x) => list.push({ tone: 'bad', text: `Pool ${x.name} is ${String(x.status).toLowerCase()}${x.status === 'ONLINE' ? ' but not healthy' : ''}`, path: '/tn/storage' }));
       const serious = alerts.filter((a) => !a.dismissed && !/^(INFO|NOTICE)$/.test(String(a.level)));
-      serious.slice(0, 3).forEach((a) => list.push({ tone: /CRIT|ALERT|EMERG|ERROR/.test(String(a.level)) ? 'bad' : 'warn', text: String(a.formatted).split('\n')[0].slice(0, 160), path: '/tn/alerts' }));
+      serious.slice(0, 3).forEach((a) => list.push({ tone: /CRIT|ALERT|EMERG|ERROR/.test(String(a.level)) ? 'bad' : 'warn', text: alertText(a).split('\n')[0].slice(0, 160), path: '/tn/alerts' }));
       if (serious.length > 3) list.push({ tone: 'warn', text: `and ${serious.length - 3} more warnings`, path: '/tn/alerts' });
       return list;
     });

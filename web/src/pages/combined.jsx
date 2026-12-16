@@ -2,7 +2,7 @@ import React, { useContext, useState } from 'react';
 import { pveOf, setServer, tnOf } from '../api.js';
 import { StatusCtx } from '../ctx.js';
 import { useLive } from '../hooks.js';
-import { ago, bytes, duration, pct, toDate } from '../format.js';
+import { ago, alertText, bytes, duration, pct, toDate } from '../format.js';
 import { Btn, EmbedCtx, Loading, Meter, MoreBtn, Page, Search, Section, Status, Table, useUI } from '../ui.jsx';
 import { ApiScope, ServerScope } from '../scope.jsx';
 import { MigrateGuest } from './transfer.jsx';
@@ -253,7 +253,7 @@ export function AllAlerts() {
   const cols = (dismiss) => [
     { key: 'level', head: 'Level', width: 120, sort: (a) => a.level, cell: (a) => <Status tone={ALERT_TONE[a.level] || 'off'}>{String(a.level).charAt(0) + String(a.level).slice(1).toLowerCase()}</Status> },
     { key: 'server', head: 'Server', sort: (a) => a.server.name, cell: (a) => <ServerTag s={a.server} kind="tn" /> },
-    { key: 'text', head: 'What TrueNAS says', cell: (a) => <span style={{ whiteSpace: 'pre-wrap' }}>{a.formatted}</span> },
+    { key: 'text', head: 'What TrueNAS says', cell: (a) => <span style={{ whiteSpace: 'pre-wrap' }}>{alertText(a)}</span> },
     { key: 'when', head: 'Since', sort: (a) => { const d = a.datetime; return d && typeof d === 'object' ? d.$date : d; }, cell: (a) => ago(a.datetime) },
     { key: 'act', head: '', right: true, cell: (a) => <Btn sm onClick={() => set(a, dismiss)}>{dismiss ? 'Dismiss' : 'Restore'}</Btn> },
   ];
