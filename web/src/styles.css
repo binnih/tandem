@@ -2010,3 +2010,6 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
 .rings.vitals.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 1180px) { .rings.vitals.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .rings.vitals.three { grid-template-columns: minmax(0, 1fr); } }
+/* the details beside a ring read as one block: the page font throughout, numbers still evenly spaced */
+.ring-aside, .ring-aside .num, .ring-aside .mem-legend, .ring-aside-legend { font-family: inherit !important; font-variant-numeric: tabular-nums; letter-spacing: normal; }
+.ring-aside .num, .ring-aside-legend { font-size: 13.5px; }

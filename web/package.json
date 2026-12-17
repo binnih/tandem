@@ -1,6 +1,6 @@
 {
   "name": "tandem-web",
-  "version": "0.38.5",
+  "version": "0.38.6",
   "private": true,
   "type": "module",
   "scripts": { "dev": "vite", "build": "vite build" },
