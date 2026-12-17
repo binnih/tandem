@@ -4,7 +4,7 @@ import { KIND_OF, restoreMachine } from './restoreMachine.jsx';
 import { StatusCtx } from '../ctx.js';
 import { useLive } from '../hooks.js';
 import { fromPbs } from '../smart.js';
-import { HostDisks, withShellReports } from './pve.jsx';
+import { HostDisks, KindBadge, withShellReports } from './pve.jsx';
 import { HostCron } from './tn2.jsx';
 import { ago, bytes, duration, loadWords, when } from '../format.js';
 import { Btn, Facts, HelpDot, Loading, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, useUI } from '../ui.jsx';
@@ -536,7 +536,8 @@ function Leftovers({ server, reload, readOnly }) {
             empty="Nothing left behind"
             emptyHint={`Every machine with backups here still exists on ${d.sources.join(', ')}.`}
             cols={[
-              { key: 'name', head: 'Machine', cls: 'name', sort: (lo) => lo.name, cell: (lo) => (<>{lo.name}<span className="sub">{lo.type === 'vm' ? 'Virtual machine' : 'Container'} {lo.id}{manyStores ? ` · ${lo.store}` : ''}</span></>) },
+              { key: 'kind', head: 'Kind', width: 96, sort: (lo) => lo.type, cell: (lo) => <KindBadge type={KIND_OF[lo.type]} /> },
+              { key: 'name', head: 'Machine', cls: 'name', sort: (lo) => lo.name, cell: (lo) => (<>{lo.name}<span className="sub">ID {lo.id}{manyStores ? ` · ${lo.store}` : ''}</span></>) },
               { key: 'why', head: 'Why', sort: (lo) => lo.why, cell: (lo) => <Status tone={lo.why === 'gone' ? 'off' : 'warn'}>{WHY[lo.why](lo)}</Status> },
               { key: 'n', head: 'Backups', cls: 'num', sort: (lo) => lo.count, cell: (lo) => (<>{lo.count}{lo.protectedCount ? <span className="sub">{lo.protectedCount} protected</span> : null}</>) },
               { key: 'last', head: 'Last backup', sort: (lo) => lo.last, cell: (lo) => (<>{when(lo.last)}<span className="sub">{ago(lo.last)}</span></>) },
@@ -605,7 +606,8 @@ export function PbsBackups() {
               empty="No backups"
               emptyHint="Nothing has been backed up to this datastore yet."
               cols={[
-                { key: 'name', head: 'Machine', help: 'pbs-machine', cls: 'name', sort: (g) => g.name, cell: (g) => (<>{g.name}<span className="sub">{KIND_WORD[g.type] || g.type} {g.id}</span></>) },
+                { key: 'kind', head: 'Kind', width: 96, sort: (g) => g.type, cell: (g) => (KIND_OF[g.type] ? <KindBadge type={KIND_OF[g.type]} /> : <span className="muted">{KIND_WORD[g.type] || g.type}</span>) },
+                { key: 'name', head: 'Machine', help: 'pbs-machine', cls: 'name', sort: (g) => g.name, cell: (g) => (<>{g.name}<span className="sub">ID {g.id}</span></>) },
                 { key: 'n', head: 'Backups', help: 'pbs-count', cls: 'num', sort: (g) => g.snaps.length, cell: (g) => g.snaps.length },
                 { key: 'new', head: 'Newest', sort: (g) => g.newest['backup-time'], cell: (g) => (<>{when(g.newest['backup-time'])}<span className="sub">{ago(g.newest['backup-time'])}</span></>) },
                 { key: 'size', head: 'Newest size', cls: 'num', right: true, sort: (g) => g.newest.size || 0, cell: (g) => (g.newest.size ? bytes(g.newest.size) : '-') },

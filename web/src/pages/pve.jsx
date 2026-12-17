@@ -1436,7 +1436,8 @@ function RestoreList({ pve, pveId, readOnly }) {
           empty={mode === 'gone' ? 'Every backed-up machine still exists' : 'No backups'}
           emptyHint={mode === 'gone' ? 'Choose All to restore a copy of one that is still here.' : 'This server cannot read any backup storage.'}
           cols={[
-            { key: 'name', head: 'Machine', cls: 'name', sort: (g) => g.name, cell: (g) => (<>{g.name}<span className="sub">{g.kind === 'lxc' ? 'Container' : 'Virtual machine'} {g.vmid}</span></>) },
+            { key: 'kind', head: 'Kind', width: 96, sort: (g) => g.kind, cell: (g) => <KindBadge type={g.kind} /> },
+            { key: 'name', head: 'Machine', cls: 'name', sort: (g) => g.name, cell: (g) => (<>{g.name}<span className="sub">ID {g.vmid}</span></>) },
             { key: 'now', head: 'On Proxmox now', sort: (g) => (g.now ? 1 : 0), cell: (g) => (!g.now ? <Status tone="off">No longer here</Status> : g.sameName ? <Status tone="good">Still here</Status> : <Status tone="warn">ID used by {g.now}</Status>) },
             { key: 'n', head: 'Backups', cls: 'num', sort: (g) => g.backups.length, cell: (g) => g.backups.length },
             { key: 'new', head: 'Newest', sort: (g) => g.backups[0].time, cell: (g) => (<>{when(g.backups[0].time)}<span className="sub">{ago(g.backups[0].time)} · {g.backups[0].storage}</span></>) },
