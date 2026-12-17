@@ -1,0 +1,217 @@
+// Leftover backups: backups on a backup server whose machine no longer exists on Proxmox.
+//
+// People build a VM or container, use it a while (so it gets backed up every night), then
+// delete it. Its backups stay on the backup server forever, because pruning keeps the last
+// few of every machine. This finds them and removes them, by hand or once a day.
+//
+// Deleting backups cannot be undone, so the rules are strict:
+// - A datastore is judged only when a Proxmox server added to Tandem is set up to back up to
+//   it (its storage settings name this backup server, by address or certificate fingerprint).
+//   Backups that come from a Proxmox Tandem does not know are never called leftovers.
+// - When any added Proxmox server does not answer, nothing is decided: a missing answer would
+//   make every one of its machines look deleted.
+// - Removal checks everything again on the server at that moment; the page's list is not trusted.
+// - A machine with a protected backup is never removed.
+// - The automatic clean-up only removes machines that are gone (not an ID now used by another
+//   machine) and have had no new backup for at least the chosen number of days.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const TYPE = { qemu: 'vm', lxc: 'ct' };
+const WORD = { vm: 'Virtual machine', ct: 'Container' };
+const DAY = 86400;
+const norm = (s) => String(s || '').trim().toLowerCase();
+const fp = (s) => String(s || '').replace(/[^0-9a-f]/gi, '').toLowerCase();
+
+export function makeLeftovers({ servers, dataDir, demo, notify }) {
+  const file = path.join(dataDir, 'leftover-backups.json');
+  let cfg = { auto: {}, history: [] }; // auto: pbsId -> { on, days, last }
+  if (!demo) {
+    try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {}
+  }
+  const save = () => {
+    if (demo) return;
+    try {
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(cfg), { mode: 0o600 });
+    } catch (e) {
+      console.error(`leftovers: could not save: ${e.message}`);
+    }
+  };
+
+  // How a Proxmox storage entry would name this backup server.
+  async function identity(hit) {
+    const host = norm(new URL(hit.spec.url).hostname);
+    const certs = await hit.client.request('GET', '/nodes/localhost/certificates/info').catch(() => []);
+    return { host, prints: (certs || []).map((c) => fp(c.fingerprint)).filter(Boolean) };
+  }
+  const pointsHere = (st, me) => st.type === 'pbs' && (norm(st.server) === me.host || (st.fingerprint && me.prints.includes(fp(st.fingerprint))));
+
+  async function check(pbsId) {
+    const hit = servers.pick('pbs', pbsId);
+    if (!hit || !hit.client) throw new Error((hit && hit.problem) || 'That backup server is not connected.');
+    const me = await identity(hit);
+    const pves = servers.list().filter((s) => s.kind === 'pve');
+    const out = { decided: false, reason: null, sources: [], stores: [] };
+    if (!pves.length) {
+      out.reason = 'No Proxmox server has been added to Tandem, so there is nothing to compare the backups against.';
+      return out;
+    }
+    const guests = new Map(); // 'vm/100' -> { name, where }
+    const sources = []; // { pve, store, ns }
+    for (const p of pves) {
+      const c = servers.pick('pve', p.id);
+      if (!c || !c.client) {
+        out.reason = `Proxmox "${p.name}" is not connected, so Tandem cannot tell which machines still exist. Nothing is treated as left over until every Proxmox server answers.`;
+        return out;
+      }
+      let res, storage;
+      try {
+        [res, storage] = await Promise.all([c.client.request('GET', '/cluster/resources', { type: 'vm' }), c.client.request('GET', '/storage')]);
+      } catch (e) {
+        out.reason = `Proxmox "${p.name}" did not answer (${e.message}), so Tandem cannot tell which machines still exist. Nothing is treated as left over until every Proxmox server answers.`;
+        return out;
+      }
+      // the same ID can exist on two separate Proxmox servers: keep every one
+      for (const r of res || []) {
+        if (!TYPE[r.type] || r.vmid == null) continue;
+        const k = `${TYPE[r.type]}/${r.vmid}`;
+        if (!guests.has(k)) guests.set(k, []);
+        guests.get(k).push({ name: r.name || '', where: p.name });
+      }
+      for (const st of storage || []) if (pointsHere(st, me)) sources.push({ pve: p.name, store: st.datastore, ns: st.namespace || '' });
+    }
+    out.decided = true;
+    out.sources = [...new Set(sources.map((s) => s.pve))];
+    const stores = await hit.client.request('GET', '/admin/datastore');
+    for (const ds of stores || []) {
+      const from = sources.filter((s) => s.store === ds.store);
+      const entry = { store: ds.store, decided: false, reason: null, from: [...new Set(from.map((s) => s.pve))], leftovers: [] };
+      out.stores.push(entry);
+      if (!from.length) { entry.reason = 'No Proxmox server added to Tandem backs up to this datastore, so its backups are not judged.'; continue; }
+      if (!from.some((s) => !s.ns)) { entry.reason = 'Proxmox backs up into a namespace here; Tandem only checks the top level of a datastore.'; continue; }
+      const snaps = await hit.client.request('GET', `/admin/datastore/${encodeURIComponent(ds.store)}/snapshots`).catch(() => null);
+      if (!snaps) { entry.reason = 'The backup server would not list this datastore\'s backups.'; continue; }
+      entry.decided = true;
+      const by = new Map();
+      for (const b of snaps) {
+        if (!WORD[b['backup-type']]) continue; // host backups belong to no Proxmox machine
+        const k = `${b['backup-type']}/${b['backup-id']}`;
+        if (!by.has(k)) by.set(k, []);
+        by.get(k).push(b);
+      }
+      for (const [k, list] of by) {
+        list.sort((a, b) => b['backup-time'] - a['backup-time']);
+        const newest = list[0];
+        const name = newest.comment || '';
+        const all = guests.get(k) || [];
+        let why = null;
+        if (!all.length) why = 'gone';
+        // a machine renamed since its last backup looks the same; the daily clean-up never
+        // removes these, and its next backup carries the new name
+        else if (name && !all.some((g) => !g.name || norm(g.name) === norm(name))) why = 'reused';
+        if (!why) continue;
+        const g = all[0];
+        entry.leftovers.push({
+          type: newest['backup-type'], id: String(newest['backup-id']), name: name || `${WORD[newest['backup-type']]} ${newest['backup-id']}`,
+          why, now: g ? g.name : null, nowWhere: g ? g.where : null, count: list.length, last: newest['backup-time'],
+          size: newest.size || 0, protectedCount: list.filter((b) => b.protected).length,
+        });
+      }
+      entry.leftovers.sort((a, b) => a.last - b.last);
+    }
+    return out;
+  }
+
+  // Remove every backup of one machine, after checking again that it really is left over.
+  async function remove(pbsId, store, type, id) {
+    const fresh = await check(pbsId);
+    if (!fresh.decided) throw new Error(fresh.reason);
+    const st = fresh.stores.find((s) => s.store === store);
+    if (!st || !st.decided) throw new Error((st && st.reason) || 'That datastore no longer exists.');
+    const lo = st.leftovers.find((x) => x.type === type && x.id === String(id));
+    if (!lo) throw new Error(`${WORD[type] || 'Machine'} ${id} exists on Proxmox, so its backups are kept.`);
+    if (lo.protectedCount) throw new Error(`${lo.protectedCount} of its backups ${lo.protectedCount === 1 ? 'is' : 'are'} protected. Unprotect ${lo.protectedCount === 1 ? 'it' : 'them'} first if you really want ${lo.protectedCount === 1 ? 'it' : 'them'} gone.`);
+    const hit = servers.pick('pbs', pbsId);
+    await hit.client.request('DELETE', `/admin/datastore/${encodeURIComponent(store)}/groups`, { 'backup-type': type, 'backup-id': String(id) });
+    return lo;
+  }
+
+  const record = (entry) => {
+    cfg.history = [{ t: Math.floor(Date.now() / 1000), ...entry }, ...(cfg.history || [])].slice(0, 50);
+    save();
+  };
+
+  // ---- the daily clean-up ----
+  async function autoRun(pbsId, force) {
+    const a = cfg.auto[pbsId];
+    if (!a || !a.on) return null;
+    const now = Math.floor(Date.now() / 1000);
+    if (!force && a.last && now - a.last < 23 * 3600) return null;
+    a.last = now;
+    save();
+    const hit = servers.pick('pbs', pbsId);
+    const label = hit ? hit.spec.name : pbsId;
+    let res;
+    try {
+      res = await check(pbsId);
+    } catch (e) {
+      record({ pbs: label, auto: true, removed: [], note: `Skipped: ${e.message}` });
+      return null;
+    }
+    if (!res.decided) { record({ pbs: label, auto: true, removed: [], note: `Skipped: ${res.reason}` }); return null; }
+    const removed = [];
+    const failed = [];
+    for (const st of res.stores.filter((s) => s.decided)) {
+      for (const lo of st.leftovers) {
+        if (lo.why !== 'gone' || lo.protectedCount || now - lo.last < a.days * DAY) continue;
+        try {
+          await remove(pbsId, st.store, lo.type, lo.id);
+          removed.push(`${lo.name} (${lo.type} ${lo.id}, ${lo.count} backup${lo.count === 1 ? '' : 's'}, last ${Math.round((now - lo.last) / DAY)} days ago) from ${st.store}`);
+        } catch (e) {
+          failed.push(`${lo.name}: ${e.message}`);
+        }
+      }
+    }
+    record({ pbs: label, auto: true, removed, note: failed.length ? `Not removed: ${failed.join('; ')}` : null });
+    if ((removed.length || failed.length) && notify) {
+      await notify.notice('cleanup', {
+        title: `Tandem: ${removed.length} leftover machine${removed.length === 1 ? '\'s' : 's\''} backups removed from ${label}`,
+        body: [...removed.map((r) => `🗑️ ${r}`), ...failed.map((f) => `⚠️ ${f}`)].join('\n'),
+        type: failed.length ? 'warning' : 'info',
+      }).catch(() => {});
+    }
+    return removed;
+  }
+  if (!demo) {
+    setTimeout(() => tick().catch(() => {}), 5 * 60000).unref();
+    setInterval(() => tick().catch(() => {}), 3600000).unref();
+  }
+  async function tick() {
+    for (const id of Object.keys(cfg.auto)) await autoRun(id).catch(() => {});
+  }
+
+  return {
+    async status(pbsId) {
+      const res = await check(pbsId);
+      const a = cfg.auto[pbsId] || { on: false, days: 30 };
+      const hit = servers.pick('pbs', pbsId);
+      return { ...res, auto: { on: !!a.on, days: a.days || 30, last: a.last || null }, history: (cfg.history || []).filter((h) => hit && h.pbs === hit.spec.name).slice(0, 10) };
+    },
+    async remove(pbsId, store, type, id) {
+      const lo = await remove(pbsId, store, type, id);
+      const hit = servers.pick('pbs', pbsId);
+      record({ pbs: hit.spec.name, auto: false, removed: [`${lo.name} (${lo.type} ${lo.id}, ${lo.count} backup${lo.count === 1 ? '' : 's'}) from ${store}`] });
+      return lo;
+    },
+    setAuto(pbsId, { on, days }) {
+      if (!servers.pick('pbs', pbsId)) throw new Error('That backup server no longer exists.');
+      const d = Math.round(Number(days));
+      if (!(d >= 7 && d <= 365)) throw new Error('Choose between 7 and 365 days.');
+      if (demo) throw new Error('This is the demo: the automatic clean-up cannot be switched on here.');
+      cfg.auto[pbsId] = { ...(cfg.auto[pbsId] || {}), on: !!on, days: d };
+      save();
+      return cfg.auto[pbsId];
+    },
+  };
+}

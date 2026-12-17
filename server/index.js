@@ -16,11 +16,12 @@ import { attachShell, shellSessions } from './shell.js';
 import { makeCommunity, makeDemoCommunity } from './community.js';
 import { scriptIcon } from './icons.js';
 import { makeNotify } from './notify.js';
+import { makeLeftovers } from './leftovers.js';
 import { makeHostCron } from './hostcron.js';
 import { sshExec } from './ssh.js';
 import { makeHostSmart } from './hostsmart.js';
 
-const VERSION = '0.36.2';
+const VERSION = '0.37.0';
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dist');
 
 const versionCheck = makeVersionCheck({ current: VERSION, enabled: config.updateCheck.enabled, url: config.updateCheck.url });
@@ -51,6 +52,7 @@ const transfer = makeTransfer({ servers, demo: config.demo });
 let notify = null;
 const fleet = makeFleet({ servers, dataDir: config.dataDir, demo: config.demo, onEnd: (run) => notify && notify.updateRunEnded(run) });
 notify = makeNotify({ servers, dataDir: config.dataDir, demo: config.demo, versionCheck });
+const leftovers = makeLeftovers({ servers, dataDir: config.dataDir, demo: config.demo, notify });
 const hostCron = makeHostCron({ servers, demo: config.demo });
 const hostSmart = makeHostSmart({ servers, demo: config.demo });
 
@@ -506,6 +508,40 @@ async function handleNotify(req, res) {
   }
 }
 
+// Leftover backups on a backup server: machines gone from Proxmox (see leftovers.js).
+async function handleLeftovers(req, res) {
+  if (req.headers['x-tandem'] !== '1' || !/^application\/json/.test(req.headers['content-type'] || '') || !sameOrigin(req)) {
+    return send(res, 403, { error: 'Request blocked (cross-site or malformed).' });
+  }
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return send(res, 400, { error: e.message });
+  }
+  const what = String(body.action || 'status');
+  const sid = String(body.server || '');
+  const hit = servers.pick('pbs', sid);
+  if (!sid || !hit) return send(res, 404, { error: 'That backup server no longer exists.' });
+  const where = `pbs ${hit.spec.name}`;
+  try {
+    if (what === 'status') return send(res, 200, { data: await leftovers.status(sid) });
+    if (config.readOnly) return send(res, 403, { error: 'Tandem is in read-only mode (READ_ONLY=true).' });
+    let data;
+    if (what === 'remove') {
+      data = await leftovers.remove(sid, String(body.store || ''), String(body.type || ''), String(body.id || ''));
+      audit(req, where, `remove leftover backups ${body.store} ${body.type}/${body.id} (${data.name}, ${data.count})`, 'ok');
+    } else if (what === 'auto') {
+      data = leftovers.setAuto(sid, { on: !!body.on, days: body.days });
+      audit(req, where, `leftover clean-up ${data.on ? `on, after ${data.days} days` : 'off'}`, 'ok');
+    } else return send(res, 400, { error: 'Unknown action' });
+    return send(res, 200, { data });
+  } catch (e) {
+    if (what !== 'status') audit(req, where, `leftovers ${what}`, 'failed: ' + e.message);
+    return send(res, 422, { error: e.message || 'That did not work' });
+  }
+}
+
 // Copy things from one server to another (see transfer.js).
 async function handleTransfer(req, res) {
   if (req.headers['x-tandem'] !== '1' || !/^application\/json/.test(req.headers['content-type'] || '') || !sameOrigin(req)) {
@@ -637,6 +673,7 @@ const server = (config.tls ? (fn) => https.createServer(config.tls, fn) : (fn) =
   if (pathname === '/api/transfer' && req.method === 'POST') return handleTransfer(req, res);
   if (pathname === '/api/fleet' && req.method === 'POST') return handleFleet(req, res);
   if (pathname === '/api/notify' && req.method === 'POST') return handleNotify(req, res);
+  if (pathname === '/api/leftovers' && req.method === 'POST') return handleLeftovers(req, res);
   if (pathname === '/api/hostcron' && req.method === 'POST') return handleHostCron(req, res);
   if (pathname === '/api/restore-file' && req.method === 'GET') return handleRestoreFile(req, res, new URL(req.url, 'http://x').searchParams);
   if (pathname === '/api/config' && req.method === 'GET') return handleConfigGet(req, res, new URL(req.url, 'http://x').searchParams);

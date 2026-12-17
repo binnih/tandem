@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { fleetAction, hostCronAction, pbsOf } from '../api.js';
+import { fleetAction, hostCronAction, leftoversAction, pbsOf } from '../api.js';
 import { StatusCtx } from '../ctx.js';
 import { useLive } from '../hooks.js';
 import { fromPbs } from '../smart.js';
@@ -12,7 +12,8 @@ import { AreaChart, Ring } from '../charts.jsx';
 // Proxmox Backup Server: what Proxmox VE never tells you about your backups. Whether they
 // have been checked and still read back, whether old ones are being cleaned up, how much
 // room is left and how fast it is going. Tandem can also start and re-time its jobs and
-// protect a backup; it never deletes one.
+// protect a backup. The only backups it deletes are those of machines that no longer exist
+// on Proxmox (see Leftovers below and server/leftovers.js).
 
 const JOB_NAME = {
   backup: 'Backup', reader: 'Restore or read', verificationjob: 'Verification', verify: 'Verification', verify_group: 'Verification', verify_snapshot: 'Verification of one backup',
@@ -431,12 +432,101 @@ function MachineBackups({ api, store, group, can, canVerify, changed }) {
     </>
   );
 }
+// Backups of machines that are no longer on Proxmox: built, backed up for a while, deleted.
+// Pruning keeps the last few of every machine, so these stay forever unless removed here.
+const WHY = {
+  gone: () => 'No longer on Proxmox',
+  reused: (lo) => `ID now used by "${lo.now}" on ${lo.nowWhere}`,
+};
+function Leftovers({ server, reload, readOnly }) {
+  const ui = useUI();
+  const st = useLive(() => leftoversAction('status', { server: server.id }), [server.id], 300000);
+  const d = st.data;
+  const [days, setDays] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const auto = d ? d.auto : null;
+  const shownDays = days ?? (auto ? auto.days : 30);
+  const rows = d && d.decided ? d.stores.filter((x) => x.decided).flatMap((x) => x.leftovers.map((lo) => ({ ...lo, store: x.store, key: `${x.store}/${lo.type}/${lo.id}` }))) : [];
+  const manyStores = d && d.stores.filter((x) => x.decided).length > 1;
+  const remove = async (lo) => {
+    const ok = await ui.confirm({
+      title: `Remove all ${lo.count} backup${lo.count === 1 ? '' : 's'} of ${lo.name}?`,
+      body: lo.why === 'reused'
+        ? `ID ${lo.id} now belongs to "${lo.now}", which has not been backed up yet. These backups are of the earlier machine. Once removed they cannot be restored. The space comes back at the datastore's next clean-up (garbage collection).`
+        : `${lo.name} no longer exists on any Proxmox server. Once removed, its backups cannot be restored. The space comes back at the datastore's next clean-up (garbage collection).`,
+      action: 'Remove backups', danger: true, typed: String(lo.id),
+    });
+    if (!ok) return;
+    setBusy(lo.key);
+    try {
+      await leftoversAction('remove', { server: server.id, store: lo.store, type: lo.type, id: lo.id });
+      ui.toast(`Removed the backups of ${lo.name}`);
+      st.reload();
+      reload();
+    } catch (e) {
+      ui.toast(e.message, 'bad');
+    }
+    setBusy(null);
+  };
+  const saveAuto = async (on) => {
+    setSaving(true);
+    try {
+      await leftoversAction('auto', { server: server.id, on, days: shownDays });
+      ui.toast(on ? `Daily clean-up on: machines gone for ${shownDays} days or more` : 'Daily clean-up off');
+      setDays(null);
+      st.reload();
+    } catch (e) {
+      ui.toast(e.message, 'bad');
+    }
+    setSaving(false);
+  };
+  return (
+    <Section title="Left behind" hint="Backups of machines that no longer exist on Proxmox. Pruning always keeps the last few of every machine, so these stay until they are removed here.">
+      <Loading state={st}>{d && (!d.decided ? <div className="banner">{d.reason}</div> : (
+        <>
+          {d.stores.filter((x) => !x.decided).map((x) => <div className="banner" key={x.store} style={{ marginBottom: 12 }}><strong>{x.store}:</strong> {x.reason}</div>)}
+          {d.stores.some((x) => x.decided) && (<>
+          <Table
+            rows={rows}
+            rowKey={(lo) => lo.key}
+            empty="Nothing left behind"
+            emptyHint={`Every machine with backups here still exists on ${d.sources.join(', ')}.`}
+            cols={[
+              { key: 'name', head: 'Machine', cls: 'name', sort: (lo) => lo.name, cell: (lo) => (<>{lo.name}<span className="sub">{lo.type === 'vm' ? 'Virtual machine' : 'Container'} {lo.id}{manyStores ? ` · ${lo.store}` : ''}</span></>) },
+              { key: 'why', head: 'Why', sort: (lo) => lo.why, cell: (lo) => <Status tone={lo.why === 'gone' ? 'off' : 'warn'}>{WHY[lo.why](lo)}</Status> },
+              { key: 'n', head: 'Backups', cls: 'num', sort: (lo) => lo.count, cell: (lo) => (<>{lo.count}{lo.protectedCount ? <span className="sub">{lo.protectedCount} protected</span> : null}</>) },
+              { key: 'last', head: 'Last backup', sort: (lo) => lo.last, cell: (lo) => (<>{when(lo.last)}<span className="sub">{ago(lo.last)}</span></>) },
+              { key: 'size', head: 'Newest size', cls: 'num', right: true, sort: (lo) => lo.size, cell: (lo) => (lo.size ? bytes(lo.size) : '-') },
+              { key: 'act', head: '', right: true, cell: (lo) => (readOnly ? null : <div className="row-actions"><Btn sm kind="danger" disabled={busy === lo.key || lo.protectedCount > 0} title={lo.protectedCount ? 'Unprotect its protected backups first' : undefined} onClick={() => remove(lo)}>{busy === lo.key ? 'Removing…' : 'Remove'}</Btn></div>) },
+            ]}
+          />
+          {!readOnly && (
+            <div className="banner" style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              <span><strong>Daily clean-up:</strong> {auto.on ? `on. Removes the backups of machines that are gone from Proxmox and have had no backup for ${auto.days} days.` : 'off.'}</span>
+              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>after <input type="number" min="7" max="365" value={shownDays} onChange={(e) => setDays(e.target.value)} style={{ width: 70 }} aria-label="Days without a backup before removal" /> days</label>
+              {auto.on ? <><Btn sm disabled={saving || Number(shownDays) === auto.days} onClick={() => saveAuto(true)}>Save</Btn><Btn sm disabled={saving} onClick={() => saveAuto(false)}>Turn off</Btn></> : <Btn sm kind="primary" disabled={saving} onClick={() => saveAuto(true)}>Turn on</Btn>}
+              <span className="sub" style={{ flexBasis: '100%' }}>Never removes a machine with a protected backup, or an ID that another machine now uses. Skips the day when any Proxmox server does not answer. Notifications say what it removed.</span>
+            </div>
+          )}
+          </>)}
+          {d.history.length > 0 && (
+            <details style={{ marginTop: 12 }}><summary className="muted">Removed so far</summary>
+              <ul className="sub" style={{ margin: '8px 0 0', paddingLeft: 18 }}>{d.history.map((h, k) => <li key={k}>{when(h.t)} {h.auto ? '(daily clean-up)' : '(by hand)'}: {h.removed.length ? h.removed.join('; ') : 'nothing'}{h.note ? `. ${h.note}` : ''}</li>)}</ul>
+            </details>
+          )}
+        </>
+      ))}</Loading>
+    </Section>
+  );
+}
 export function PbsBackups() {
   const ui = useUI();
+  const status = useContext(StatusCtx);
   const [q, setQ] = useState('');
   return (
     <PbsPage title="Backups" lede="Every machine with backups on the backup server: how many, how recent, and whether they have been read back successfully. Restoring is done from the machine's own Backups tab under Proxmox.">
-      {(d, reload, api) => d.stores.filter((s) => !s.error).map((s) => {
+      {(d, reload, api, server) => [...d.stores.filter((s) => !s.error).map((s) => {
         const by = new Map();
         for (const b of s.snaps) {
           const k = `${b['backup-type']}/${b['backup-id']}`;
@@ -467,7 +557,7 @@ export function PbsBackups() {
             />
           </Section>
         );
-      })}
+      }), <Leftovers key="leftovers" server={server} reload={reload} readOnly={!d.canChange || status.readOnly} />]}
     </PbsPage>
   );
 }

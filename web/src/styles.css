@@ -1975,3 +1975,14 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
   :root[data-skin] .rail.open > :not(.brand, .rail-where, .rail-burger) { flex: 1 1 100%; width: 100%; }
   :root[data-skin] .rail.open > .rail-where { visibility: hidden; }
 }
+
+/* folding a menu section away (App.jsx NavGroup); the icon-only skin keeps every section open */
+.nav-head-row { display: flex; align-items: center; gap: 4px; }
+.nav-head-row .nav-head { flex: 1; min-width: 0; }
+.nav-fold { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: 0 4px 6px 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.nav-fold:hover { color: var(--ink); background: var(--hover); }
+.nav-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nav-fold svg { transition: transform 0.18s; }
+.nav-group.folded .nav-fold svg { transform: rotate(-90deg); }
+:root:not([data-skin='unifi']) .nav-group.folded > :is(.nav, .server-seg) { display: none; }
+:root[data-skin='unifi'] .nav-fold { display: none; }

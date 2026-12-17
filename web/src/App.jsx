@@ -248,16 +248,32 @@ function ServerChips({ kind, status }) {
   );
 }
 
+// Which menu sections are folded away, remembered in this browser. All start open.
+const FOLD_KEY = 'tandem.nav.folded';
+const readFolded = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch { return new Set(); } };
+
 function NavGroup({ cls, title, sub, items, route, status, all }) {
+  const [folded, setFolded] = useState(() => readFolded().has(cls));
+  const flip = () => {
+    const f = readFolded();
+    if (folded) f.delete(cls); else f.add(cls);
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify([...f])); } catch {}
+    setFolded(!folded);
+  };
   return (
-    <div className={`nav-group ${cls}`}>
-      <a className={`nav-head ${items.some(([href]) => navOn(href, route)) ? 'on' : ''}`} href={`#${items[0][0]}`} title={title}>
-        <span className="plat-badge">{PLATFORM_ICON[cls]}</span>
-        <span className="plat-name">
-          <b>{title}</b>
-          {sub && <i>{sub}</i>}
-        </span>
-      </a>
+    <div className={`nav-group ${cls} ${folded ? 'folded' : ''}`}>
+      <div className="nav-head-row">
+        <a className={`nav-head ${items.some(([href]) => navOn(href, route)) ? 'on' : ''}`} href={`#${items[0][0]}`} title={title}>
+          <span className="plat-badge">{PLATFORM_ICON[cls]}</span>
+          <span className="plat-name">
+            <b>{title}</b>
+            {sub && <i>{sub}</i>}
+          </span>
+        </a>
+        <button type="button" className="nav-fold" aria-expanded={!folded} aria-label={`${folded ? 'Show' : 'Hide'} the ${title} menu`} title={folded ? `Show the ${title} menu` : `Hide the ${title} menu`} onClick={flip}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+      </div>
       {status && <ServerChips kind={cls} status={status} />}
       <nav className="nav">
         {items.map(([href, label, icon]) => (

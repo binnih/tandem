@@ -43,6 +43,7 @@ export const EVENTS = [
   { id: 'updateRuns', group: 'updates', on: true, label: 'An update run finishes or fails', help: 'The result of "Update all" on Health & updates, server by server.' },
   { id: 'updates', group: 'updates', on: false, label: 'Updates are waiting', help: 'Checked twice a day. Sent only when a server newly has updates waiting.' },
   { id: 'tandem', group: 'updates', on: true, label: 'A new version of Tandem is out', help: 'Once per release.' },
+  { id: 'cleanup', group: 'updates', on: true, label: 'Leftover backups are removed automatically', help: 'The daily clean-up on a backup server removed the backups of machines that no longer exist on Proxmox. Only sent when it removed something, or could not.' },
 ];
 
 const pct = (used, total) => (total ? Math.round((used / total) * 100) : 0);
@@ -433,6 +434,11 @@ export function makeNotify({ servers, dataDir, demo, versionCheck }) {
       const failed = run.steps.filter((s) => s.state === 'failed');
       const body = run.steps.map((s) => `${s.state === 'done' ? '✅' : s.state === 'failed' ? '🔴' : s.state === 'skipped' ? '⏭️' : '⏸️'} ${s.name}: ${s.detail || s.state}`).join('\n');
       await send({ title: failed.length ? `Tandem: update run stopped at ${failed[0].name}` : 'Tandem: update run finished', body, type: failed.length ? 'failure' : 'success', kind: 'updates' }).catch(() => {});
+    },
+    // something another part of Tandem wants said, if that event is switched on
+    async notice(event, { title, body, type = 'info' }) {
+      if (!wants(event) || !live().length) return;
+      await send({ title, body, type, kind: 'updates' });
     },
     status() {
       return {

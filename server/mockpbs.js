@@ -16,6 +16,10 @@ export function makeMockPbs({ second = false } = {}) {
       snaps.push({ 'backup-type': type, 'backup-id': id, 'backup-time': t, comment: name, owner: 'pve@pbs', protected: id === '100' && d === 6, size: (type === 'vm' ? 32 : 6) * GB * (1 + g / 10), ...(state ? { verification: { state, upid: 'UPID:pbs:demo' } } : {}) });
     }
   });
+  // a machine deleted from Proxmox a month ago whose backups were left behind
+  if (!second) {
+    for (let d = 6; d >= 0; d--) snaps.push({ 'backup-type': 'vm', 'backup-id': '105', 'backup-time': now() - (34 + d) * 86400 - 3600 * 5, comment: 'nextcloud-trial', owner: 'pve@pbs', size: 24 * GB, verification: { state: 'ok', upid: 'UPID:pbs:demo' } });
+  }
   const upid = (type, id) => `UPID:pbs:0000:0000:0000:${now().toString(16)}:${type}:${id}:root@pam:`;
   const gc = { 'disk-bytes': 410 * GB, 'index-data-bytes': 3900 * GB, 'disk-chunks': 181000, 'index-file-count': 168, 'pending-bytes': 7.4 * GB, 'pending-chunks': 4100, 'removed-bytes': 12.6 * GB, 'removed-chunks': 6900, 'removed-bad': 0, 'still-bad': 0, schedule: 'daily', store, duration: 240, 'last-run-endtime': now() - 3600 * 9, 'last-run-state': 'OK', 'next-run': now() + 3600 * 15, upid: upid('garbage_collection', store) };
   const usage = { store, total: 2000 * GB, used: 428 * GB, avail: 1572 * GB, 'backend-type': 'filesystem', 'estimated-full-date': now() + 86400 * 610, history: Array.from({ length: 1440 }, (_, k) => 0.19 + k * 0.000017 + (k % 48 === 0 ? 0.0006 : 0)), 'history-delta': 1800, 'history-start': now() - 1439 * 1800, 'gc-status': gc };
@@ -27,6 +31,7 @@ export function makeMockPbs({ second = false } = {}) {
   ];
   const routes = {
     '/version': () => ({ version: '4.2', release: '15', repoid: 'demo' }),
+    '/nodes/localhost/certificates/info': () => [{ filename: 'proxy.pem', fingerprint: second ? '22:aa:00' : '11:bb:00' }],
     '/admin/datastore': () => [{ store, comment: 'On the backup NAS', 'backend-type': 'filesystem', 'mount-status': 'nonremovable' }],
     '/status/datastore-usage': () => [usage],
     [`/admin/datastore/${store}/status`]: () => ({ total: usage.total, used: usage.used, avail: usage.avail, 'backend-type': 'filesystem' }),
@@ -100,6 +105,10 @@ export function makeMockPbs({ second = false } = {}) {
       const hit = snaps.find((s) => s['backup-type'] === body['backup-type'] && s['backup-id'] === String(body['backup-id']) && s['backup-time'] === Number(body['backup-time']));
       if (hit) hit.verification = { state: 'ok', upid: 'UPID:pbs:demo' };
       return ran('verify_snapshot', `${store}:${body['backup-type']}/${body['backup-id']}`);
+    }
+    if (/^\/admin\/datastore\/[^/]+\/groups$/.test(path) && method === 'DELETE') {
+      for (let i = snaps.length - 1; i >= 0; i--) if (snaps[i]['backup-type'] === body['backup-type'] && snaps[i]['backup-id'] === String(body['backup-id'])) snaps.splice(i, 1);
+      return null;
     }
     if ((m = /^\/admin\/datastore\/[^/]+\/(protected|notes)$/.exec(path))) {
       const hit = snaps.find((s) => s['backup-type'] === body['backup-type'] && s['backup-id'] === String(body['backup-id']) && s['backup-time'] === Number(body['backup-time']));

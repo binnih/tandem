@@ -62,6 +62,8 @@ the connection, and saves it. A Proxmox cluster is added once, by the address of
   Proxmox machines keep their disks on which TrueNAS.
 - **Choose what you look at**: with two or more servers of a kind, the sidebar shows a chip for
   each. Pick **All**, a single server, or any few. All is the default.
+  The arrow beside Proxmox, TrueNAS or Backup server folds that part of the menu away; the
+  browser remembers it.
 - **One merged list** across the servers you picked for virtual machines and containers, pools
   and disks (with every disk's health), and alerts. Each row says which server it is on, and
   opening it takes you there.
@@ -141,7 +143,14 @@ the connection, and saves it. A Proxmox cluster is added once, by the address of
   stored on a Proxmox Backup Server, go through its folders and download a file, or a folder
   as a zip, without restoring the whole machine.
   It needs an API token with the roles Datastore Admin and Audit on path `/` (Audit alone works
-  for looking only). Tandem never deletes a backup.
+  for looking only).
+- **Clean out backups left behind**: the backup server's Backups page lists machines that no
+  longer exist on Proxmox but still have backups (pruning always keeps the last few of every
+  machine, so these stay forever). Remove them one at a time, or switch on a daily clean-up
+  that removes machines gone for a chosen number of days. Tandem only judges datastores that one
+  of your added Proxmox servers backs up to, decides nothing while any Proxmox server is not
+  answering, and never removes a machine with a protected backup. These are the only backups
+  Tandem ever deletes.
 - **Health & updates lists what needs attention** on every server: storage that is unavailable,
   failed backups and tasks, unhealthy pools and TrueNAS warnings.
 - **Download a TrueNAS configuration file** from its Host & updates page.
@@ -252,8 +261,8 @@ Image tags:
 | Tag | What you get |
 |---|---|
 | `latest` | The newest build of `main`. Moves often |
-| `0.36.1` | Exactly that release. Never changes |
-| `0.16` | The newest `0.16.x` release |
+| `0.37.0` | Exactly that release. Never changes |
+| `0.37` | The newest `0.37.x` release |
 
 Watchtower and similar tools work with `latest`. Pin a version tag if you would rather update
 on purpose.

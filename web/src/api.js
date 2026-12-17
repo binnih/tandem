@@ -106,6 +106,17 @@ export async function notifyAction(action, body) {
   return j.data;
 }
 
+export async function leftoversAction(action, body) {
+  const r = await fetch('/api/leftovers', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-tandem': '1' },
+    body: JSON.stringify({ action, ...(body || {}) }),
+  });
+  const j = await r.json().catch(() => ({ error: r.statusText || 'Request failed' }));
+  if (!r.ok) throw new Error(j.error || 'Request failed');
+  return j.data;
+}
+
 export async function fleetAction(action, body) {
   const r = await fetch('/api/fleet', {
     method: 'POST',
