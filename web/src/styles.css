@@ -1997,3 +1997,13 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
 /* switches on the backup server's pages take its (Proxmox) orange, in every skin */
 :is(.pbs-block, .pbs-scope) .switch input:checked + span,
 :root[data-skin] :is(.pbs-block, .pbs-scope) .switch input:checked + span { background: var(--pve); border-color: transparent; box-shadow: 0 0 12px color-mix(in srgb, var(--pve) 50%, transparent); }
+
+/* a ring with its details beside it (wide host cards) */
+.ring-wide { display: flex; align-items: center; gap: 22px; min-width: 0; }
+.ring-aside { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 13.5px; color: var(--ink-2); }
+.ring-aside .vital-title { color: var(--ink); font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ring-aside-legend { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; font-size: 12.5px; }
+.rings.vitals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; justify-items: start; align-items: center; padding: 6px 8px !important; }
+@media (max-width: 760px) { .rings.vitals { grid-template-columns: minmax(0, 1fr); } }
+/* the host vitals card holds details beside its rings, so it keeps the full width in every skin */
+:root .panel-grid > .panel.wide:has(> .rings.vitals) { grid-column: 1 / -1 !important; }

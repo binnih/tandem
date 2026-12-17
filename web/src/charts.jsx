@@ -20,7 +20,7 @@ export const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 
 // extra: a second, softer part drawn after the main one (ZFS cache on top of memory in use).
 // The color and the warning level follow the main part only.
 // better: a figure where more is good news (backups checked): green when high, amber in the middle, red when low.
-export function Ring({ value, label, text, sub, size = 132, tone, metric, extra, hint, legend, better }) {
+export function Ring({ value, label, text, sub, size = 132, tone, metric, extra, hint, legend, better, aside }) {
   const id = useId().replace(/:/g, '');
   const v = Math.max(0, Math.min(100, value || 0));
   const stroke = Math.round(size * 0.1);
@@ -29,7 +29,7 @@ export function Ring({ value, label, text, sub, size = 132, tone, metric, extra,
   // better: the scale runs the other way. Full is good, empty is bad.
   const auto = better ? (v < 40 ? 'bad' : v < 75 ? 'warn' : 'scope') : tone || (v >= 92 ? 'bad' : v >= 80 ? 'warn' : 'scope');
   const both = Math.max(v, Math.min(100, v + Math.max(0, extra || 0)));
-  return (
+  const dial = (
     <div className={`ring ring-${auto} ring-${metricOf(label, metric)} ${better ? 'lvl-low' : levelOf(v)}`} role="meter" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} aria-label={label} title={hint || `${label}: ${text != null ? text : Math.round(v) + '%'}${typeof sub === 'string' && sub ? ` (${sub})` : ''}`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <defs>
@@ -52,8 +52,8 @@ export function Ring({ value, label, text, sub, size = 132, tone, metric, extra,
         <b style={text != null && String(text).length > 5 ? { fontSize: Math.max(13, Math.round(size * 0.15)) } : undefined}>{text != null ? text : `${Math.round(v)}%`}</b>
         <span>{label}</span>
       </div>
-      {sub && <div className="ring-sub num">{sub}</div>}
-      {legend && (
+      {!aside && sub && <div className="ring-sub num">{sub}</div>}
+      {!aside && legend && (
         <div className="ring-sub num">
           <span className="mem-legend">
             {legend.map((l) => (
@@ -65,6 +65,26 @@ export function Ring({ value, label, text, sub, size = 132, tone, metric, extra,
           </span>
         </div>
       )}
+    </div>
+  );
+  // aside: details shown to the right of the ring instead of under it (wide cards)
+  if (!aside) return dial;
+  return (
+    <div className="ring-wide">
+      {dial}
+      <div className="ring-aside">
+        {aside}
+        {legend && (
+          <span className="mem-legend ring-aside-legend num">
+            {legend.map((l) => (
+              <span key={l.kind}>
+                {l.kind === 'main' ? <svg width="8" height="8" aria-hidden="true"><rect width="8" height="8" rx="2" fill={`url(#g${id})`} /></svg> : <i className={l.kind === 'extra' ? 'mem-cache' : 'mem-free'} />}
+                {l.text}
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

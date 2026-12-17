@@ -28,6 +28,10 @@ const INTERNAL = /(^|\/)(\.system|\.ix-virt|ix-apps|ix-applications)(\/|$)/;
 // anywhere; ordinary names keep wrapping only between words
 const longRun = (name) => /[^\s/_.-]{28,}/.test(String(name || ''));
 
+// "Intel(R) Core(TM) i3-10105 CPU @ 3.70GHz" -> "Intel Core i3-10105", and its clock.
+const cpuName = (m) => String(m || 'Processor').replace(/\((R|TM|tm|r)\)/g, '').replace(/\s*CPU\b/, '').replace(/\s*@.*$/, '').replace(/\s+\d+-Core Processor/i, '').replace(/\s+/g, ' ').trim();
+const cpuClock = (m) => { const x = /@\s*([\d.]+)\s*GHz/i.exec(String(m || '')); return x ? `${x[1]} GHz` : ''; };
+
 export function cronWords(s) {
   if (!s) return '-';
   const { minute = '*', hour = '*', dom = '*', month = '*', dow = '*' } = s;
@@ -2331,9 +2335,16 @@ export function System() {
     >
       <div className="panel-grid">
         <div className="panel wide">
-          <div className="rings" style={{ padding: 0 }}>
-            <Ring label="Processor" value={lastH.cpu || 0} sub={i ? `${i.cores} threads` : ''} size={118} />
-            {sysMem ? <Ring label="Memory" value={pct(sysMem.used, sysMem.total)} extra={pct(sysMem.cache, sysMem.total)} legend={memLegend(sysMem, bytes)} hint={`Memory: ${bytes(sysMem.used)} in use by apps and the system, ${bytes(sysMem.cache)} ZFS cache (given back when something needs it), ${bytes(sysMem.free)} free, ${bytes(sysMem.total)} in all`} size={118} /> : <Ring label="Memory" value={0} size={118} />}
+          <div className="rings vitals" style={{ padding: 0 }}>
+            <Ring label="Processor" value={lastH.cpu || 0} size={118} aside={i ? (
+              <>
+                <b className="vital-title" title={i.model}>{cpuName(i.model)}</b>
+                <span>{i.physical_cores ? `${i.physical_cores} cores, ` : ''}{i.cores} threads{cpuClock(i.model) ? ` · ${cpuClock(i.model)}` : ''}</span>
+                {i.loadavg && <span className="num" title="Average number of tasks waiting for the processor over the last 1, 5 and 15 minutes. Below the thread count means it keeps up.">Load {i.loadavg.map((x) => x.toFixed(2)).join(' · ')}</span>}
+                {i.uptime_seconds != null && <span className="muted">Up {duration(i.uptime_seconds)}</span>}
+              </>
+            ) : <span className="muted">…</span>} />
+            {sysMem ? <Ring label="Memory" value={pct(sysMem.used, sysMem.total)} extra={pct(sysMem.cache, sysMem.total)} legend={memLegend(sysMem, bytes)} hint={`Memory: ${bytes(sysMem.used)} in use by apps and the system, ${bytes(sysMem.cache)} ZFS cache (given back when something needs it), ${bytes(sysMem.free)} free, ${bytes(sysMem.total)} in all`} size={118} aside={<><b className="vital-title">{bytes(sysMem.total)} of memory</b><span className="muted">The ZFS cache is given back the moment something needs it.</span></>} /> : <Ring label="Memory" value={0} size={118} />}
           </div>
         </div>
         <div className="panel"><AreaChart title="Processor, live" times={ht} max={100} format={(v) => `${v.toFixed(0)}%`} series={[{ name: 'Processor', color: 'var(--m-cpu)', values: h.map((x) => x.cpu) }]} /></div>
