@@ -1,5 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+// A modal dialog makes everything outside it inert, so a menu opened over one is drawn inside it.
+const openDialog = () => [...document.querySelectorAll('dialog[open]')].pop() || null;
 import { explain } from './glossary.js';
 import { StatusCtx } from './ctx.js';
 
@@ -712,7 +715,7 @@ export function UIProvider({ children }) {
       e.preventDefault();
       const w = 250;
       const h = out.reduce((n, it) => n + (it === '-' ? 13 : 34), 16);
-      setMenu({ x: Math.max(8, Math.min(e.clientX, window.innerWidth - w - 8)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - h - 8)), items: out });
+      setMenu({ x: Math.max(8, Math.min(e.clientX, window.innerWidth - w - 8)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - h - 8)), items: out, host: openDialog() });
     };
     document.addEventListener('contextmenu', onCtx);
     return () => document.removeEventListener('contextmenu', onCtx);
@@ -780,7 +783,7 @@ export function UIProvider({ children }) {
         x = r.left;
         y = r.bottom + 4;
       }
-      setMenu({ x: Math.max(8, Math.min(x, window.innerWidth - w - 8)), y: Math.max(8, Math.min(y, window.innerHeight - h - 8)), items: list });
+      setMenu({ x: Math.max(8, Math.min(x, window.innerWidth - w - 8)), y: Math.max(8, Math.min(y, window.innerHeight - h - 8)), items: list, host: openDialog() });
     },
   };
 
@@ -791,7 +794,7 @@ export function UIProvider({ children }) {
       {dialog && dialog.kind === 'form' && <FormDialog spec={dialog.spec} done={dialog.done} />}
       {dialog && dialog.kind === 'view' && <ViewDialog spec={dialog.spec} done={dialog.done} />}
       {dialog && dialog.kind === 'custom' && <Modal wide onClose={() => dialog.done(null)}>{dialog.spec(dialog.done)}</Modal>}
-      {menu && (
+      {menu && createPortal(
         <div className="ctx" role="menu" popover="manual" ref={(el) => { try { if (el && !el.matches(':popover-open')) el.showPopover(); } catch { /* older browser: plain fixed position */ } }} style={{ left: menu.x, top: menu.y }} onContextMenu={(e) => e.preventDefault()}>
           {menu.items.map((it, i) =>
             it === '-' ? (
@@ -802,7 +805,8 @@ export function UIProvider({ children }) {
               </button>
             )
           )}
-        </div>
+        </div>,
+        menu.host || document.body
       )}
       {tip && createPortal(
         <div className={`tip ${tip.above ? 'above' : ''}`} role="tooltip" style={{ left: tip.x, top: tip.y, width: tip.w, position: tip.host ? 'absolute' : 'fixed' }}>
