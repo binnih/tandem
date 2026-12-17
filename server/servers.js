@@ -362,13 +362,20 @@ export function makeServers({ dataDir, demo, mock, mock2, localDocker }) {
       guard();
       const i = list.findIndex((x) => x.id === input.id);
       if (i < 0) throw new Error('That server no longer exists.');
-      const s = { ...validate(input, list[i]), id: list[i].id };
-      const found = await probe(s);
+      const old = list[i];
+      const s = { ...validate(input, old), id: old.id };
+      // Only a change to how Tandem connects needs the server to answer. Options (daily config
+      // copy, Docker on this host) can be changed while it is offline.
+      const reconnect = ['url', 'verifyTls', 'token', 'apiKey', 'username'].some((k) => (s[k] || '') !== (old[k] || ''));
+      const found = reconnect ? await probe(s) : null;
       if (s.docker) list.forEach((x) => { x.docker = false; });
       list[i] = s;
       save();
-      shut(s.id);
-      open(s);
+      if (reconnect || s.docker !== !!old.docker) {
+        shut(s.id);
+        open(s);
+      }
+      if (!s.configCopies) copyProblems.delete(s.id);
       if (s.configCopies) setTimeout(() => copyConfigs().catch(() => {}), 3000).unref();
       return { server: pub(s), found };
     },
