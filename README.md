@@ -147,7 +147,8 @@ the connection, and saves it. A Proxmox cluster is added once, by the address of
 - **Clean out backups left behind**: the backup server's Backups page lists machines that no
   longer exist on Proxmox but still have backups (pruning always keeps the last few of every
   machine, so these stay forever). Remove them one at a time, or switch on a daily clean-up
-  that removes machines gone for a chosen number of days. Tandem only judges datastores that one
+  that removes machines gone for a chosen number of days. It runs at 8:00 PM in your time zone,
+  never right when it is switched on, and switching it on first lists what it will remove. Tandem only judges datastores that one
   of your added Proxmox servers backs up to, decides nothing while any Proxmox server is not
   answering, and never removes a machine with a protected backup. These are the only backups
   Tandem ever deletes.
@@ -261,7 +262,7 @@ Image tags:
 | Tag | What you get |
 |---|---|
 | `latest` | The newest build of `main`. Moves often |
-| `0.37.0` | Exactly that release. Never changes |
+| `0.37.1` | Exactly that release. Never changes |
 | `0.37` | The newest `0.37.x` release |
 
 Watchtower and similar tools work with `latest`. Pin a version tag if you would rather update

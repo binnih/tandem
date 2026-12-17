@@ -21,7 +21,7 @@ import { makeHostCron } from './hostcron.js';
 import { sshExec } from './ssh.js';
 import { makeHostSmart } from './hostsmart.js';
 
-const VERSION = '0.37.0';
+const VERSION = '0.37.1';
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dist');
 
 const versionCheck = makeVersionCheck({ current: VERSION, enabled: config.updateCheck.enabled, url: config.updateCheck.url });
@@ -532,7 +532,7 @@ async function handleLeftovers(req, res) {
       data = await leftovers.remove(sid, String(body.store || ''), String(body.type || ''), String(body.id || ''));
       audit(req, where, `remove leftover backups ${body.store} ${body.type}/${body.id} (${data.name}, ${data.count})`, 'ok');
     } else if (what === 'auto') {
-      data = leftovers.setAuto(sid, { on: !!body.on, days: body.days });
+      data = leftovers.setAuto(sid, { on: !!body.on, days: body.days, tz: body.tz });
       audit(req, where, `leftover clean-up ${data.on ? `on, after ${data.days} days` : 'off'}`, 'ok');
     } else return send(res, 400, { error: 'Unknown action' });
     return send(res, 200, { data });

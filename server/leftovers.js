@@ -21,6 +21,25 @@ const TYPE = { qemu: 'vm', lxc: 'ct' };
 const WORD = { vm: 'Virtual machine', ct: 'Container' };
 const DAY = 86400;
 const norm = (s) => String(s || '').trim().toLowerCase();
+const AT = '20:00'; // the daily clean-up runs before most backup servers' own evening clean-up
+// The wall-clock date and minutes since midnight in a time zone (the browser's, sent when switched on).
+function wall(tz, t = Date.now()) {
+  let parts;
+  try {
+    parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  } catch {
+    return wall('UTC', t);
+  }
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, min: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+const atMin = (at) => { const [h, m] = String(at || AT).split(':').map(Number); return h * 60 + m; };
+// The next moment (epoch seconds) the clean-up will run.
+function nextRun(a, t = Date.now()) {
+  const target = atMin(a.at);
+  const w = wall(a.tz, t);
+  const due = w.min >= target && a.lastDay !== w.day ? 0 : (w.min < target ? target - w.min : 24 * 60 - w.min + target);
+  return Math.floor(t / 1000 / 60) * 60 + due * 60;
+}
 const fp = (s) => String(s || '').replace(/[^0-9a-f]/gi, '').toLowerCase();
 
 export function makeLeftovers({ servers, dataDir, demo, notify }) {
@@ -147,8 +166,10 @@ export function makeLeftovers({ servers, dataDir, demo, notify }) {
     const a = cfg.auto[pbsId];
     if (!a || !a.on) return null;
     const now = Math.floor(Date.now() / 1000);
-    if (!force && a.last && now - a.last < 23 * 3600) return null;
+    const w = wall(a.tz);
+    if (!force && (w.min < atMin(a.at) || a.lastDay === w.day)) return null;
     a.last = now;
+    a.lastDay = w.day;
     save();
     const hit = servers.pick('pbs', pbsId);
     const label = hit ? hit.spec.name : pbsId;
@@ -184,8 +205,8 @@ export function makeLeftovers({ servers, dataDir, demo, notify }) {
     return removed;
   }
   if (!demo) {
-    setTimeout(() => tick().catch(() => {}), 5 * 60000).unref();
-    setInterval(() => tick().catch(() => {}), 3600000).unref();
+    // once a minute: the clean-up runs at its time, or as soon as Tandem is back if it was down then
+    setInterval(() => tick().catch(() => {}), 60000).unref();
   }
   async function tick() {
     for (const id of Object.keys(cfg.auto)) await autoRun(id).catch(() => {});
@@ -196,7 +217,7 @@ export function makeLeftovers({ servers, dataDir, demo, notify }) {
       const res = await check(pbsId);
       const a = cfg.auto[pbsId] || { on: false, days: 30 };
       const hit = servers.pick('pbs', pbsId);
-      return { ...res, auto: { on: !!a.on, days: a.days || 30, last: a.last || null }, history: (cfg.history || []).filter((h) => hit && h.pbs === hit.spec.name).slice(0, 10) };
+      return { ...res, auto: { on: !!a.on, days: a.days || 30, at: a.at || AT, tz: a.tz || null, last: a.last || null, next: a.on ? nextRun(a) : null }, history: (cfg.history || []).filter((h) => hit && h.pbs === hit.spec.name).slice(0, 10) };
     },
     async remove(pbsId, store, type, id) {
       const lo = await remove(pbsId, store, type, id);
@@ -204,14 +225,21 @@ export function makeLeftovers({ servers, dataDir, demo, notify }) {
       record({ pbs: hit.spec.name, auto: false, removed: [`${lo.name} (${lo.type} ${lo.id}, ${lo.count} backup${lo.count === 1 ? '' : 's'}) from ${store}`] });
       return lo;
     },
-    setAuto(pbsId, { on, days }) {
+    setAuto(pbsId, { on, days, tz }) {
       if (!servers.pick('pbs', pbsId)) throw new Error('That backup server no longer exists.');
       const d = Math.round(Number(days));
       if (!(d >= 7 && d <= 365)) throw new Error('Choose between 7 and 365 days.');
-      if (demo) throw new Error('This is the demo: the automatic clean-up cannot be switched on here.');
-      cfg.auto[pbsId] = { ...(cfg.auto[pbsId] || {}), on: !!on, days: d };
+      let zone = cfg.auto[pbsId] && cfg.auto[pbsId].tz;
+      if (tz) {
+        try { new Intl.DateTimeFormat('en', { timeZone: String(tz) }); zone = String(tz); } catch { /* keep the one we had */ }
+      }
+      const was = cfg.auto[pbsId] || {};
+      // switched on after today's time: start tomorrow, not right away
+      const w = wall(zone);
+      const lastDay = !was.on && on && w.min >= atMin(was.at) ? w.day : was.lastDay;
+      cfg.auto[pbsId] = { ...was, on: !!on, days: d, tz: zone || 'UTC', at: was.at || AT, lastDay };
       save();
-      return cfg.auto[pbsId];
+      return { ...cfg.auto[pbsId], next: on ? nextRun(cfg.auto[pbsId]) : null };
     },
   };
 }

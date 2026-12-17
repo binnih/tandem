@@ -6,7 +6,7 @@ import { fromPbs } from '../smart.js';
 import { HostDisks, withShellReports } from './pve.jsx';
 import { HostCron } from './tn2.jsx';
 import { ago, bytes, duration, loadWords, when } from '../format.js';
-import { Btn, Facts, HelpDot, Loading, Meter, MoreBtn, Page, Search, Section, Status, Table, useUI } from '../ui.jsx';
+import { Btn, Facts, HelpDot, Loading, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, useUI } from '../ui.jsx';
 import { AreaChart, Ring } from '../charts.jsx';
 
 // Proxmox Backup Server: what Proxmox VE never tells you about your backups. Whether they
@@ -469,11 +469,27 @@ function Leftovers({ server, reload, readOnly }) {
     }
     setBusy(null);
   };
-  const saveAuto = async (on) => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // what the clean-up would take at its next run with these settings
+  const due = (n) => rows.filter((lo) => lo.why === 'gone' && !lo.protectedCount && Date.now() / 1000 - lo.last >= n * 86400);
+  const saveAuto = async (on, n) => {
+    const d2 = Math.round(Number(n));
+    if (!(d2 >= 7 && d2 <= 365)) { ui.toast('Choose between 7 and 365 days.', 'bad'); setDays(null); return; }
+    if (on) {
+      const list = due(d2);
+      const ok = await ui.confirm({
+        title: auto.on ? `Remove machines gone for ${d2} days or more?` : 'Switch on the daily clean-up?',
+        body: list.length
+          ? `At its next run (${atWords}) it will remove every backup of: ${list.map((lo) => `${lo.name} (${lo.type === 'vm' ? 'VM' : 'CT'} ${lo.id})`).join(', ')}. Removed backups cannot be restored. To keep one, protect one of its backups first.`
+          : `Nothing qualifies right now. From then on it removes, every day at ${atWords}, the backups of machines that have been gone from Proxmox for ${d2} days. Removed backups cannot be restored.`,
+        action: auto.on ? 'Save' : 'Switch on', danger: list.length > 0,
+      });
+      if (!ok) { setDays(null); return; }
+    }
     setSaving(true);
     try {
-      await leftoversAction('auto', { server: server.id, on, days: shownDays });
-      ui.toast(on ? `Daily clean-up on: machines gone for ${shownDays} days or more` : 'Daily clean-up off');
+      await leftoversAction('auto', { server: server.id, on, days: d2, tz: zone });
+      ui.toast(on ? `Daily clean-up on: machines gone for ${d2} days or more` : 'Daily clean-up off');
       setDays(null);
       st.reload();
     } catch (e) {
@@ -481,6 +497,8 @@ function Leftovers({ server, reload, readOnly }) {
     }
     setSaving(false);
   };
+  const atWords = auto ? new Date(`2000-01-01T${auto.at || '20:00'}:00`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (auto.tz && auto.tz !== zone ? ` ${auto.tz}` : '') : '';
+  const daysDone = () => { if (days != null && Number(days) !== auto.days) saveAuto(auto.on, days); };
   return (
     <Section title="Left behind" hint="Backups of machines that no longer exist on Proxmox. Pruning always keeps the last few of every machine, so these stay until they are removed here.">
       <Loading state={st}>{d && (!d.decided ? <div className="banner">{d.reason}</div> : (
@@ -502,11 +520,23 @@ function Leftovers({ server, reload, readOnly }) {
             ]}
           />
           {!readOnly && (
-            <div className="banner" style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-              <span><strong>Daily clean-up:</strong> {auto.on ? `on. Removes the backups of machines that are gone from Proxmox and have had no backup for ${auto.days} days.` : 'off.'}</span>
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>after <input type="number" min="7" max="365" value={shownDays} onChange={(e) => setDays(e.target.value)} style={{ width: 70 }} aria-label="Days without a backup before removal" /> days</label>
-              {auto.on ? <><Btn sm disabled={saving || Number(shownDays) === auto.days} onClick={() => saveAuto(true)}>Save</Btn><Btn sm disabled={saving} onClick={() => saveAuto(false)}>Turn off</Btn></> : <Btn sm kind="primary" disabled={saving} onClick={() => saveAuto(true)}>Turn on</Btn>}
-              <span className="sub" style={{ flexBasis: '100%' }}>Never removes a machine with a protected backup, or an ID that another machine now uses. Skips the day when any Proxmox server does not answer. Notifications say what it removed.</span>
+            <div className={`banner cleanup ${auto.on ? 'warn' : 'good'}`}>
+              <div className="cleanup-head">
+                <h3>Daily clean-up</h3>
+                <Switch checked={auto.on} disabled={saving} label={auto.on ? 'Switch off the daily clean-up' : 'Switch on the daily clean-up'} onChange={(on) => saveAuto(on, shownDays)} />
+              </div>
+              <p>
+                Removes the backups of machines that don&apos;t exist on Proxmox and have had no backup for{' '}
+                <input className="inline-num" type="number" min="7" max="365" value={shownDays} disabled={saving} aria-label="Days without a backup before removal"
+                  onChange={(e) => setDays(e.target.value)} onBlur={daysDone} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setDays(null); }} />{' '}
+                days.
+              </p>
+              <p className="sub">
+                {auto.on
+                  ? <>Runs every day at {atWords}. Next run {when(auto.next)}{auto.last ? `, last ran ${ago(auto.last)}` : ''}. </>
+                  : <>Off: nothing is removed unless you press Remove. When on, it runs every day at {atWords}. </>}
+                It never removes a machine with a protected backup or an ID another machine now uses, and skips the day when any Proxmox server does not answer.
+              </p>
             </div>
           )}
           </>)}

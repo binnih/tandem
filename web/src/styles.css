@@ -1986,3 +1986,10 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
 .nav-group.folded .nav-fold svg { transform: rotate(-90deg); }
 :root:not([data-skin='unifi']) .nav-group.folded > :is(.nav, .server-seg) { display: none; }
 :root[data-skin='unifi'] .nav-fold { display: none; }
+
+/* the daily clean-up box on the backup server's Backups page */
+.banner.cleanup { margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.banner.cleanup p { margin: 0; }
+.cleanup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cleanup-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.inline-num { width: 4.2em; padding: 2px 6px; margin: 0 2px; font: inherit; font-weight: 600; text-align: center; border-radius: 6px; vertical-align: baseline; }
