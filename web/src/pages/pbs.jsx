@@ -734,6 +734,10 @@ function PbsHostBody({ d, api, server, shell }) {
           <>
             <div className="panel-grid">
               <div className="panel wide">
+                {/* A backup server on its own hardware or in a VM runs a Proxmox kernel (-pve). Any other
+                    kernel means it is a container sharing its host's kernel, processor and, without a
+                    limit, all of the host's memory (the TrueNAS container, for one). */}
+                {(() => { const kr = String((s['current-kernel'] && s['current-kernel'].release) || s.kversion || ''); s.sharedOn = kr && !/pve/i.test(kr) ? (/truenas/i.test(kr) ? 'TrueNAS' : 'its host') : null; return null; })()}
                 <div className="rings vitals three" style={{ padding: 0 }}>
                   <Ring label="Processor" value={(s.cpu || 0) * 100} size={118} aside={(
                     <>
@@ -741,16 +745,23 @@ function PbsHostBody({ d, api, server, shell }) {
                       {s.cpuinfo && <span>{s.cpuinfo.cores ? `${(s.cpuinfo.cores || 0) * (s.cpuinfo.sockets || 1)} cores, ` : ''}{s.cpuinfo.cpus} threads{cpuClock(s.cpuinfo.model) ? ` · ${cpuClock(s.cpuinfo.model)}` : s.cpuinfo.mhz ? ` · ${(Number(s.cpuinfo.mhz) / 1000).toFixed(2)} GHz` : ''}</span>}
                       {(() => { const lw = loadWords(s.loadavg, s.cpuinfo && s.cpuinfo.cpus); return lw && <span title={lw.title}>{lw.text}</span>; })()}
                       {s.uptime != null && <span className="muted">Up {duration(s.uptime)}</span>}
+                      {s.sharedOn && <span className="muted">Runs in a container on {s.sharedOn}: these are {s.sharedOn === 'TrueNAS' ? 'TrueNAS' : 'the host'}&apos;s processor, load and uptime.</span>}
                     </>
                   )} />
-                  <Ring label="Memory" value={pctOf(s.memory.used, s.memory.total)} size={118} aside={(
+                  {s.sharedOn ? <Ring label="Memory" value={pctOf(s.memory.used, s.memory.total)} text={bytes(s.memory.used)} size={118} hint={`The backup server uses ${bytes(s.memory.used)}. Its container has no memory limit, so it may use any of ${s.sharedOn === 'TrueNAS' ? 'TrueNAS' : 'the host'}'s ${bytes(s.memory.total)}.`} aside={(
+                    <>
+                      <b className="vital-title">{bytes(s.memory.used)} in use</b>
+                      <span>No limit: it can use all {bytes(s.memory.total)} of {s.sharedOn === 'TrueNAS' ? 'TrueNAS' : 'the host'}&apos;s memory</span>
+                      <span className="muted">This is its own use; the rest stays free for {s.sharedOn === 'TrueNAS' ? 'TrueNAS and its apps' : 'the host'}.</span>
+                    </>
+                  )} /> : <Ring label="Memory" value={pctOf(s.memory.used, s.memory.total)} size={118} aside={(
                     <>
                       <b className="vital-title">{bytes(s.memory.total)} of memory</b>
                       <span className="num">{bytes(s.memory.used)} in use</span>
                       <span className="num">{bytes(s.memory.free != null ? s.memory.free : s.memory.total - s.memory.used)} free</span>
                       {s.swap && s.swap.total ? <span className="muted num">Swap {bytes(s.swap.used)} of {bytes(s.swap.total)}</span> : null}
                     </>
-                  )} />
+                  )} />}
                   {s.root && <Ring label="System disk" value={pctOf(s.root.used, s.root.total)} size={118} aside={(
                     <>
                       <b className="vital-title">{bytes(s.root.total)} system disk</b>
