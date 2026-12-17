@@ -30,7 +30,7 @@ export function ApiScope({ pve, tn, children }) {
 // Everything inside belongs to these servers. Touching anything inside also
 // makes them the "current" pair, which is what dialogs and menus opened from
 // here use.
-export function ServerScope({ pve, tn, children }) {
+export function ServerScope({ pve, tn, pbs, children }) {
   const status = useContext(StatusCtx);
   const value = useMemo(() => ({ pve: pve ? pve.id : null, tn: tn ? tn.id : null }), [pve && pve.id, tn && tn.id]);
   const view = useMemo(() => ({
@@ -40,7 +40,9 @@ export function ServerScope({ pve, tn, children }) {
     docker: tn ? { ...(status.dockerRaw || {}), configured: !!tn.dockerVia } : status.docker,
     curPve: pve || status.curPve,
     curTn: tn || status.curTn,
-  }), [status, pve, tn]);
+    // a one-server page for a backup server shows just that one
+    shown: pbs ? { ...(status.shown || {}), pbs: [pbs] } : status.shown,
+  }), [status, pve, tn, pbs]);
   const touch = () => {
     if (pve) { setServer('pve', pve.id); status.select('pve', pve.id, true); }
     if (tn) { setServer('tn', tn.id); status.select('tn', tn.id, true); }

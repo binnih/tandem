@@ -48,9 +48,10 @@ const TN_NAV = [
   ['/tn/system', 'Host & updates', 'node'],
 ];
 // Pages that can show every server of their kind together.
-const COMBINED = ['/pve/guests', '/pve/storage', '/pve/backups', '/pve/tasks', '/tn/storage', '/tn/datasets', '/tn/files', '/tn/shares', '/tn/protection', '/tn/apps', '/tn/docker', '/tn/machines', '/tn/cron', '/tn/alerts', '/pve/cron', '/pbs/backups', '/pbs/jobs', '/pbs/tasks', '/pbs/cron', '/pbs/host'];
+const COMBINED = ['/pve/guests', '/pve/storage', '/pve/backups', '/pve/tasks', '/tn/storage', '/tn/datasets', '/tn/files', '/tn/shares', '/tn/protection', '/tn/apps', '/tn/docker', '/tn/machines', '/tn/cron', '/tn/alerts', '/pve/cron', '/pbs/backups', '/pbs/jobs', '/pbs/tasks', '/pbs/cron'];
 // Sidebar pages that work on one server at a time. With "All servers" chosen they first ask which one.
-const ONE_SERVER = ['/pve/node', '/tn/network', '/tn/services', '/tn/system'];
+const ONE_SERVER = ['/pve/node', '/tn/network', '/tn/services', '/tn/system', '/pbs/host', '/pbs', '/pbs/overview'];
+const KIND_NAME = { pve: 'Proxmox', tn: 'TrueNAS', pbs: 'Backup server' };
 const navOn = (href, route) => {
   const base = href.replace(/s$/, '');
   return route === href || route.startsWith(href + '/') || (href !== '/' && route.startsWith(base + '/')) || (href === '/tn/datasets' && route.startsWith('/tn/snapshots'));
@@ -429,10 +430,11 @@ function Frame({ status, route, hasPve, hasTn, hasDocker, tnNav, blocked, hideUp
   }, [route]);
   // In "All servers" mode a one-server page shows nothing until the person says which server.
   // The answer only lasts while they stay on that page.
-  const [pickedFor, setPickedFor] = useState(null);
-  const askKind = ONE_SERVER.includes(route) ? (route.startsWith('/pve') ? (status.allPve ? 'pve' : null) : status.allTn ? 'tn' : null) : null;
-  const mustPick = askKind && pickedFor !== route;
-  useEffect(() => { setPickedFor((p) => (p === route ? p : null)); }, [route]);
+  // One-server pages (Host & updates and the like): a chip per server of that kind picks which
+  // one the page shows. It opens on the one picked last, and never asks first.
+  const oneKind = ONE_SERVER.includes(route) ? (route.startsWith('/pve') ? 'pve' : route.startsWith('/pbs') ? 'pbs' : 'tn') : null;
+  const oneEvery = oneKind ? status.servers.filter((x) => x.kind === oneKind) : [];
+  const onePicked = oneKind ? oneEvery.find((x) => x.id === localStorage.getItem(`tandem-server-last-${oneKind}`)) || (oneKind === 'pve' ? status.curPve : oneKind === 'tn' ? status.curTn : (status.shown.pbs || [])[0]) || oneEvery[0] || null : null;
   const subOf = (kind) => {
     const every = status.servers.filter((x) => x.kind === kind).length;
     const sh = status.shown[kind];
@@ -547,31 +549,22 @@ function Frame({ status, route, hasPve, hasTn, hasDocker, tnNav, blocked, hideUp
                 <a href="#/servers">Add one under Servers.</a>
               </div>
             ) : (
-              <React.Fragment key={`${route}|${status.shown.pve.map((x) => x.id).join()}|${status.shown.tn.map((x) => x.id).join()}`}>
-                {mustPick ? (
-                  <Page scope={askKind} eyebrow={`${askKind === 'pve' ? 'Proxmox' : 'TrueNAS'} · ${subOf(askKind).toLowerCase()}`} title={title} lede="This page works on one server at a time. Which one do you want to see?">
-                    <div className="pick-grid">
-                      {status.shown[askKind].map((x) => (
-                        <button key={x.id} type="button" className={`pick-card ${askKind}`} onClick={() => { status.select(askKind, x.id, true); setPickedFor(route); }}>
-                          <span className="plat-badge">{PLATFORM_ICON[askKind]}</span>
-                          <b>{x.name}</b>
-                          <span className="muted small">{hostOf(x.url)}</span>
-                          {x.problem && <span className="small" style={{ color: 'var(--bad)' }}>Not connected</span>}
-                        </button>
-                      ))}
-                    </div>
-                  </Page>
-                ) : (
+              <React.Fragment key={`${route}|${status.shown.pve.map((x) => x.id).join()}|${status.shown.tn.map((x) => x.id).join()}|${(status.shown.pbs || []).map((x) => x.id).join()}|${onePicked ? onePicked.id : ''}`}>
+                {(
                   <>
-                    {askKind ? (
-                      <div className="per-server-note">
-                        <span>Showing <span className={`tag kind-${askKind}`}>{askKind === 'pve' ? status.proxmox.name : status.truenas.name}</span></span>
-                        <button type="button" className="btn sm" onClick={() => setPickedFor(null)}>Choose another server</button>
+                    {oneEvery.length > 1 && (
+                      <div className={`seg one-server kind-${oneKind}`} role="group" aria-label={`Which ${KIND_NAME[oneKind]} server this page shows`}>
+                        {oneEvery.map((x) => (
+                          <button key={x.id} type="button" aria-pressed={!!onePicked && x.id === onePicked.id} onClick={() => status.select(oneKind, x.id, true)} title={x.problem ? `${x.name}: not connected` : `Show ${x.name}`}>
+                            {x.name}{x.problem ? <span className="one-off" aria-label="not connected"> !</span> : null}
+                          </button>
+                        ))}
                       </div>
-                    ) : ((route.startsWith('/pve') && status.allPve) || (route.startsWith('/tn') && status.allTn)) && route !== '/pve/scripts' && !COMBINED.some((h) => route === h) && (
+                    )}
+                    {!oneKind && ((route.startsWith('/pve') && status.allPve) || (route.startsWith('/tn') && status.allTn)) && route !== '/pve/scripts' && !COMBINED.some((h) => route === h) && (
                       <div className="per-server-note"><span>On <span className={`tag kind-${route.startsWith('/pve') ? 'pve' : 'tn'}`}>{route.startsWith('/pve') ? status.proxmox.name : status.truenas.name}</span></span></div>
                     )}
-                    <ServerScope pve={status.curPve} tn={status.curTn}>{resolve(route, status.allPve, status.allTn)}</ServerScope>
+                    <ServerScope pve={oneKind === 'pve' ? onePicked : status.curPve} tn={oneKind === 'tn' ? onePicked : status.curTn} pbs={oneKind === 'pbs' ? onePicked : null}>{resolve(route, oneKind === 'pve' ? false : status.allPve, oneKind === 'tn' ? false : status.allTn)}</ServerScope>
                   </>
                 )}
               </React.Fragment>

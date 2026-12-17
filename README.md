@@ -64,6 +64,9 @@ the connection, and saves it. A Proxmox cluster is added once, by the address of
   each. Pick **All**, a single server, or any few. All is the default.
   The arrow beside Proxmox, TrueNAS or Backup server folds that part of the menu away; the
   browser remembers it.
+  Pages about one machine (Host & updates, and TrueNAS Network and Services) show a chip for
+  each server of that kind at the top: choose one to switch. They open on the one you looked
+  at last.
 - **One merged list** across the servers you picked for virtual machines and containers, pools
   and disks (with every disk's health), and alerts. Each row says which server it is on, and
   opening it takes you there.
@@ -267,8 +270,8 @@ Image tags:
 | Tag | What you get |
 |---|---|
 | `latest` | The newest build of `main`. Moves often |
-| `0.38.8` | Exactly that release. Never changes |
-| `0.38` | The newest `0.38.x` release |
+| `0.39.0` | Exactly that release. Never changes |
+| `0.39` | The newest `0.39.x` release |
 
 Watchtower and similar tools work with `latest`. Pin a version tag if you would rather update
 on purpose.

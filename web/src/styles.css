@@ -2013,3 +2013,8 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
 /* the details beside a ring read as one block: the page font throughout, numbers still evenly spaced */
 .ring-aside, .ring-aside .num, .ring-aside .mem-legend, .ring-aside-legend { font-family: inherit !important; font-variant-numeric: tabular-nums; letter-spacing: normal; }
 .ring-aside .num, .ring-aside-legend { font-size: 13.5px; }
+.pick-card.pbs:hover, .pick-card.pbs:focus-visible { border-color: var(--pve); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pve) 22%, transparent); }
+
+/* one-server pages: a chip per server picks which one the page shows */
+.seg.one-server { display: inline-flex; flex-wrap: wrap; margin: 0 0 14px; }
+.seg.one-server .one-off { color: var(--bad); font-weight: 700; }
