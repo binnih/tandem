@@ -247,9 +247,10 @@ export function PbsOverview() {
 /* ---------- Jobs ---------- */
 export function PbsJobs() {
   const ui = useUI();
+  const status = useContext(StatusCtx);
   return (
     <PbsPage title="Jobs" lede="The housekeeping that keeps backups trustworthy and the datastore from filling up: removing old backups, freeing their space, and checking that what is kept still reads back.">
-      {(d, reload, api) => {
+      {(d, reload, api, server) => {
         const tz = d.time && String(d.time.timezone || '').trim();
         const run = (label, start) => async () => { await startAndWait(ui, api, start, label); reload(); };
         const save = async (fn, msg) => { if (await ui.act(fn, msg)) reload(); };
@@ -329,6 +330,7 @@ export function PbsJobs() {
               />
             </Section>
             {!d.sync.length && <p className="muted" style={{ margin: '14px 2px 0' }}>No copy is sent to a second backup server. Sync jobs are set up in the backup server's own page; once one exists it shows here.</p>}
+            <CleanupJob server={server} readOnly={!d.canChange || !!status.readOnly} />
           </>
         );
       }}
@@ -466,11 +468,8 @@ function Leftovers({ server, reload, readOnly }) {
   const ui = useUI();
   const st = useLive(() => leftoversAction('status', { server: server.id }), [server.id], 300000);
   const d = st.data;
-  const [days, setDays] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(null);
   const auto = d ? d.auto : null;
-  const shownDays = days ?? (auto ? auto.days : 30);
   const rows = d && d.decided ? d.stores.filter((x) => x.decided).flatMap((x) => x.leftovers.map((lo) => ({ ...lo, store: x.store, key: `${x.store}/${lo.type}/${lo.id}` }))) : [];
   const manyStores = d && d.stores.filter((x) => x.decided).length > 1;
   const remove = async (lo) => {
@@ -493,6 +492,50 @@ function Leftovers({ server, reload, readOnly }) {
     }
     setBusy(null);
   };
+  return (
+    <Section title="Left behind" hint="Backups of machines that no longer exist on Proxmox. Pruning always keeps the last few of every machine, so these stay until they are removed here.">
+      <Loading state={st}>{d && (!d.decided ? <div className="banner">{d.reason}</div> : (
+        <>
+          {d.stores.filter((x) => !x.decided).map((x) => <div className="banner" key={x.store} style={{ marginBottom: 12 }}><strong>{x.store}:</strong> {x.reason}</div>)}
+          {d.stores.some((x) => x.decided) && (<>
+          <Table
+            rows={rows}
+            rowKey={(lo) => lo.key}
+            onContext={(lo, e) => ui.menu(e, readOnly ? [] : [{ label: 'Restore to Proxmox…', onClick: () => restoreFromPbs(ui, server.id, lo.store, lo) }, '-', { label: 'Remove its backups', danger: true, disabled: lo.protectedCount > 0, onClick: () => remove(lo) }])}
+            empty="Nothing left behind"
+            emptyHint={`Every machine with backups here still exists on ${d.sources.join(', ')}.`}
+            cols={[
+              { key: 'kind', head: 'Kind', width: 96, sort: (lo) => lo.type, cell: (lo) => <KindBadge type={KIND_OF[lo.type]} /> },
+              { key: 'name', head: 'Machine', cls: 'name', sort: (lo) => lo.name, cell: (lo) => (<>{lo.name}<span className="sub">ID {lo.id}{manyStores ? ` · ${lo.store}` : ''}</span></>) },
+              { key: 'why', head: 'Why', sort: (lo) => lo.why, cell: (lo) => <Status tone={lo.why === 'gone' ? 'off' : 'warn'}>{WHY[lo.why](lo)}</Status> },
+              { key: 'n', head: 'Backups', cls: 'num', sort: (lo) => lo.count, cell: (lo) => (<>{lo.count}{lo.protectedCount ? <span className="sub">{lo.protectedCount} protected</span> : null}</>) },
+              { key: 'last', head: 'Last backup', sort: (lo) => lo.last, cell: (lo) => (<>{when(lo.last)}<span className="sub">{ago(lo.last)}</span></>) },
+              { key: 'size', head: 'Newest size', cls: 'num', right: true, sort: (lo) => lo.size, cell: (lo) => (lo.size ? bytes(lo.size) : '-') },
+              { key: 'act', head: '', right: true, cell: (lo) => (readOnly ? null : <div className="row-actions"><Btn sm onClick={() => restoreFromPbs(ui, server.id, lo.store, lo)}>Restore</Btn><Btn sm kind="danger" disabled={busy === lo.key || lo.protectedCount > 0} title={lo.protectedCount ? 'Unprotect its protected backups first' : undefined} onClick={() => remove(lo)}>{busy === lo.key ? 'Removing…' : 'Remove'}</Btn></div>) },
+            ]}
+          />
+          <p className="muted" style={{ margin: '12px 2px 0' }}>Daily clean-up: <b>{auto.on ? `on, removes machines gone for ${auto.days} days or more` : 'off'}</b>. It is set under <a href="#/pbs/jobs">Jobs</a>.</p>
+          </>)}
+          {d.history.length > 0 && (
+            <details style={{ marginTop: 12 }}><summary className="muted">Removed so far</summary>
+              <ul className="sub" style={{ margin: '8px 0 0', paddingLeft: 18 }}>{d.history.map((h, k) => <li key={k}>{when(h.t)} {h.auto ? '(daily clean-up)' : '(by hand)'}: {h.removed.length ? h.removed.join('; ') : 'nothing'}{h.note ? `. ${h.note}` : ''}</li>)}</ul>
+            </details>
+          )}
+        </>
+      ))}</Loading>
+    </Section>
+  );
+}
+// Tandem's own daily job: remove the backups of machines gone from Proxmox (see Leftovers).
+function CleanupJob({ server, readOnly }) {
+  const ui = useUI();
+  const st = useLive(() => leftoversAction('status', { server: server.id }), [server.id], 300000);
+  const d = st.data;
+  const [days, setDays] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const auto = d ? d.auto : null;
+  const shownDays = days ?? (auto ? auto.days : 30);
+  const rows = d && d.decided ? d.stores.filter((x) => x.decided).flatMap((x) => x.leftovers.map((lo) => ({ ...lo, store: x.store, key: `${x.store}/${lo.type}/${lo.id}` }))) : [];
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // what the clean-up would take at its next run with these settings
   const due = (n) => rows.filter((lo) => lo.why === 'gone' && !lo.protectedCount && Date.now() / 1000 - lo.last >= n * 86400);
@@ -524,28 +567,8 @@ function Leftovers({ server, reload, readOnly }) {
   const atWords = auto ? new Date(`2000-01-01T${auto.at || '20:00'}:00`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (auto.tz && auto.tz !== zone ? ` ${auto.tz}` : '') : '';
   const daysDone = () => { if (days != null && Number(days) !== auto.days) saveAuto(auto.on, days); };
   return (
-    <Section title="Left behind" hint="Backups of machines that no longer exist on Proxmox. Pruning always keeps the last few of every machine, so these stay until they are removed here.">
-      <Loading state={st}>{d && (!d.decided ? <div className="banner">{d.reason}</div> : (
-        <>
-          {d.stores.filter((x) => !x.decided).map((x) => <div className="banner" key={x.store} style={{ marginBottom: 12 }}><strong>{x.store}:</strong> {x.reason}</div>)}
-          {d.stores.some((x) => x.decided) && (<>
-          <Table
-            rows={rows}
-            rowKey={(lo) => lo.key}
-            onContext={(lo, e) => ui.menu(e, readOnly ? [] : [{ label: 'Restore to Proxmox…', onClick: () => restoreFromPbs(ui, server.id, lo.store, lo) }, '-', { label: 'Remove its backups', danger: true, disabled: lo.protectedCount > 0, onClick: () => remove(lo) }])}
-            empty="Nothing left behind"
-            emptyHint={`Every machine with backups here still exists on ${d.sources.join(', ')}.`}
-            cols={[
-              { key: 'kind', head: 'Kind', width: 96, sort: (lo) => lo.type, cell: (lo) => <KindBadge type={KIND_OF[lo.type]} /> },
-              { key: 'name', head: 'Machine', cls: 'name', sort: (lo) => lo.name, cell: (lo) => (<>{lo.name}<span className="sub">ID {lo.id}{manyStores ? ` · ${lo.store}` : ''}</span></>) },
-              { key: 'why', head: 'Why', sort: (lo) => lo.why, cell: (lo) => <Status tone={lo.why === 'gone' ? 'off' : 'warn'}>{WHY[lo.why](lo)}</Status> },
-              { key: 'n', head: 'Backups', cls: 'num', sort: (lo) => lo.count, cell: (lo) => (<>{lo.count}{lo.protectedCount ? <span className="sub">{lo.protectedCount} protected</span> : null}</>) },
-              { key: 'last', head: 'Last backup', sort: (lo) => lo.last, cell: (lo) => (<>{when(lo.last)}<span className="sub">{ago(lo.last)}</span></>) },
-              { key: 'size', head: 'Newest size', cls: 'num', right: true, sort: (lo) => lo.size, cell: (lo) => (lo.size ? bytes(lo.size) : '-') },
-              { key: 'act', head: '', right: true, cell: (lo) => (readOnly ? null : <div className="row-actions"><Btn sm onClick={() => restoreFromPbs(ui, server.id, lo.store, lo)}>Restore</Btn><Btn sm kind="danger" disabled={busy === lo.key || lo.protectedCount > 0} title={lo.protectedCount ? 'Unprotect its protected backups first' : undefined} onClick={() => remove(lo)}>{busy === lo.key ? 'Removing…' : 'Remove'}</Btn></div>) },
-            ]}
-          />
-          {!readOnly && (
+    <Section title="Clean-up of backups left behind" hint="Run by Tandem, not by the backup server: only Tandem can tell which machines are gone from Proxmox. What it would remove now is listed on the Backups page, under Left behind.">
+      <Loading state={st}>{d && (!d.decided ? <div className="banner">{d.reason}</div> : !d.stores.some((x) => x.decided) ? d.stores.map((x) => <div className="banner" key={x.store}><strong>{x.store}:</strong> {x.reason}</div>) : readOnly ? <p className="muted">Daily clean-up: <b>{auto.on ? `on, after ${auto.days} days` : 'off'}</b>.</p> : (
             <div className={`banner cleanup ${auto.on ? 'warn' : 'good'}`}>
               <div className="cleanup-head">
                 <h3>Daily clean-up</h3>
@@ -564,18 +587,11 @@ function Leftovers({ server, reload, readOnly }) {
                 It never removes a machine with a protected backup or an ID another machine now uses, and skips the day when any Proxmox server does not answer.
               </p>
             </div>
-          )}
-          </>)}
-          {d.history.length > 0 && (
-            <details style={{ marginTop: 12 }}><summary className="muted">Removed so far</summary>
-              <ul className="sub" style={{ margin: '8px 0 0', paddingLeft: 18 }}>{d.history.map((h, k) => <li key={k}>{when(h.t)} {h.auto ? '(daily clean-up)' : '(by hand)'}: {h.removed.length ? h.removed.join('; ') : 'nothing'}{h.note ? `. ${h.note}` : ''}</li>)}</ul>
-            </details>
-          )}
-        </>
-      ))}</Loading>
+          ))}</Loading>
     </Section>
   );
 }
+
 export function PbsBackups() {
   const ui = useUI();
   const status = useContext(StatusCtx);
