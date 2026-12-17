@@ -2018,3 +2018,13 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
 /* one-server pages: a chip per server picks which one the page shows */
 .seg.one-server { display: inline-flex; flex-wrap: wrap; margin: 0 0 14px; }
 .seg.one-server .one-off { color: var(--bad); font-weight: 700; }
+/* one-server page chips: the chosen server filled with its platform color, TrueNAS blue and Proxmox / backup server orange, in every palette */
+.seg.one-server.kind-tn { --plat: #0095d5; }
+.seg.one-server.kind-pve, .seg.one-server.kind-pbs { --plat: var(--pve); }
+:root .seg.one-server button[aria-pressed='true'] { background: var(--plat) !important; color: #fff !important; font-weight: 700; box-shadow: 0 1px 6px color-mix(in srgb, var(--plat) 45%, transparent); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25); }
+:root .seg.one-server button[aria-pressed='false'] { opacity: 0.8; }
+/* the sidebar's server chips use the same platform colors */
+.nav-group.tn .server-seg { --plat: #0095d5; }
+.nav-group.pve .server-seg, .nav-group.pbs .server-seg { --plat: var(--pve); }
+/* themes with a look of their own keep their own color for the chosen server */
+:root:is([data-skin='terminal'], [data-skin='contrast'], [data-skin='xp'], [data-skin='nord']) :is(.nav-group .server-seg, .seg.one-server) { --plat: var(--accent); }
