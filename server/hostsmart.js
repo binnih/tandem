@@ -36,5 +36,21 @@ export function makeHostSmart({ servers, demo }) {
     const eta = /Please wait (\d+) minutes/.exec(r.out);
     return { started: true, minutes: eta ? Number(eta[1]) : null };
   }
-  return { list, test };
+  // The ZFS cache (ARC) size and its ceiling, for the memory ring. A backup server's API does not
+  // report it, so it is read over SSH: one fixed, read-only command. null without ZFS or shell.
+  const arcCache = new Map();
+  async function arc(id) {
+    const hit = arcCache.get(id);
+    if (hit && Date.now() - hit.t < 30000) return hit.data;
+    let data = null;
+    if (demo) data = id === 'demo-pbs' ? { size: 0.9 * 1024 ** 3, max: 4 * 1024 ** 3 } : null; // the demo's on-hardware backup server keeps its datastore on ZFS
+    else if (servers.sshTarget(String(id || ''))) {
+      const r = await sshExec(target(id), "awk '$1==\"size\"||$1==\"c_max\"{print $1, $3}' /proc/spl/kstat/zfs/arcstats 2>/dev/null; true", { timeout: 15000 }).catch(() => null);
+      const m = r && Object.fromEntries((r.out.match(/^(size|c_max) \d+$/gm) || []).map((l) => l.split(' ')).map(([k, v]) => [k, Number(v)]));
+      if (m && m.size != null) data = { size: m.size, max: m.c_max || null };
+    }
+    arcCache.set(id, { t: Date.now(), data });
+    return data;
+  }
+  return { list, test, arc };
 }

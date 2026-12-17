@@ -7,7 +7,7 @@ import { useLive } from '../hooks.js';
 import { ago, alertText, bytes, cloudFolders, cpuClock, cpuName, duration, loadWords, pct, toDate, when } from '../format.js';
 import { Btn, Facts, Loading, Md, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, copyText, useUI } from '../ui.jsx';
 
-import { AreaChart, DriveBays, Ring, SERIES, StackBar, memLegend, memParts } from '../charts.jsx';
+import { AreaChart, DriveBays, Ring, SERIES, StackBar, memLegend, memParts, MemoryRing } from '../charts.jsx';
 import Term from '../Term.jsx';
 import { KindBadge } from './pve.jsx';
 import { ataRows, nvmeRows, smartIssues, statRows } from '../smart.js';
@@ -2340,7 +2340,7 @@ export function System() {
                 {i.uptime_seconds != null && <span className="muted">Up {duration(i.uptime_seconds)}</span>}
               </>
             ) : <span className="muted">…</span>} />
-            {sysMem ? <Ring label="Memory" value={pct(sysMem.used, sysMem.total)} extra={pct(sysMem.cache, sysMem.total)} legend={memLegend(sysMem, bytes)} hint={`Memory: ${bytes(sysMem.used)} in use by apps and the system, ${bytes(sysMem.cache)} ZFS cache (given back when something needs it), ${bytes(sysMem.free)} free, ${bytes(sysMem.total)} in all`} size={118} aside={<><b className="vital-title">{bytes(sysMem.total)} of memory</b><span className="muted">The ZFS cache is given back the moment something needs it.</span></>} /> : <Ring label="Memory" value={0} size={118} />}
+            <MemoryRing total={lastH.memTotal} available={lastH.memTotal && lastH.mem != null ? lastH.memTotal - lastH.mem : null} arc={lastH.arc} format={bytes} host="TrueNAS" />
           </div>
         </div>
         <div className="panel"><AreaChart title="Processor, live" times={ht} max={100} format={(v) => `${v.toFixed(0)}%`} series={[{ name: 'Processor', color: 'var(--m-cpu)', values: h.map((x) => x.cpu) }]} /></div>

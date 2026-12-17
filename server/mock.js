@@ -144,7 +144,7 @@ export function makeMock({ second = false } = {}) {
     const P = step / 60; // stretch the waves so longer ranges still look like history
     for (let i = n - 1; i >= 0; i--) {
       const t = end - i * step;
-      if (kind === 'node') out.push({ time: t, cpu: k * wave(t, 0.17, 0.07, 900 * P, seed), maxcpu: 16, memused: (17 + wave(t, 0, 1.2, 1500 * P, seed)) * GB, memtotal: 64 * GB, netin: k * wave(t, 2.2e6, 1.6e6, 700 * P, seed), netout: k * wave(t, 0.9e6, 0.7e6, 500 * P, seed + 1), iowait: wave(t, 0.012, 0.01, 800 * P, seed + 2) });
+      if (kind === 'node') out.push({ time: t, cpu: k * wave(t, 0.17, 0.07, 900 * P, seed), maxcpu: 16, memused: (17 + wave(t, 0, 1.2, 1500 * P, seed)) * GB, memtotal: 64 * GB, arcsize: (6.5 + wave(t, 0, 0.4, 1100 * P, seed + 3)) * GB, netin: k * wave(t, 2.2e6, 1.6e6, 700 * P, seed), netout: k * wave(t, 0.9e6, 0.7e6, 500 * P, seed + 1), iowait: wave(t, 0.012, 0.01, 800 * P, seed + 2) });
       else {
         const mem = seed.maxmem * (seed.memUse + wave(t, 0, 0.03, 1300 * P, seed.vmid) - 0.015);
         out.push({ time: t, cpu: Math.min(1, k * wave(t, seed.cpuBase, seed.cpuBase * 0.6, 800 * P, seed.vmid)), maxcpu: seed.cores, mem, maxmem: seed.maxmem, ...(seed.type === 'qemu' ? { memhost: mem * 1.12 } : {}), netin: k * wave(t, 3e5, 2.5e5, 600 * P, seed.vmid), netout: k * wave(t, 1.2e5, 1e5, 450 * P, seed.vmid + 3), diskread: k * wave(t, 2e5, 2e5, 900 * P, seed.vmid + 5), diskwrite: k * wave(t, 4e5, 3e5, 700 * P, seed.vmid + 7), pressurecpusome: Math.max(0, wave(t, 0.2, 0.4, 500 * P, seed.vmid + 9) - 0.3), pressureiosome: Math.max(0, wave(t, 0.4, 1.2, 300 * P, seed.vmid + 11) - 0.8), pressureiofull: Math.max(0, wave(t, 0.2, 0.8, 300 * P, seed.vmid + 11) - 0.7), pressurememorysome: 0, pressurememoryfull: 0 });

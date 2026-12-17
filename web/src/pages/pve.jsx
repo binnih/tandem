@@ -12,7 +12,7 @@ import { SmartReport, diskReason, diskRowClass, smartVerdict } from './tn.jsx';
 import { ago, bytes, cpuClock, cpuName, duration, loadWords, pct, when } from '../format.js';
 import { Btn, Facts, Loading, Md, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, Tabs, useUI } from '../ui.jsx';
 
-import { AreaChart, Ring, SERIES, StackBar } from '../charts.jsx';
+import { AreaChart, Ring, SERIES, StackBar, MemoryRing } from '../charts.jsx';
 import Term from '../Term.jsx';
 import VmWizard from './VmWizard.jsx';
 import Vnc from '../Vnc.jsx';
@@ -1753,14 +1753,7 @@ export function Node() {
                       {s.uptime != null && <span className="muted">Up {duration(s.uptime)}</span>}
                     </>
                   )} />
-                  <Ring label="Memory" value={pct(s.memory.used, s.memory.total)} size={118} aside={(
-                    <>
-                      <b className="vital-title">{bytes(s.memory.total)} of memory</b>
-                      <span className="num">{bytes(s.memory.used)} in use</span>
-                      <span className="num">{bytes(s.memory.free != null ? s.memory.free : s.memory.total - s.memory.used)} free</span>
-                      {s.swap && s.swap.total ? <span className="muted num">Swap {bytes(s.swap.used)} of {bytes(s.swap.total)}</span> : null}
-                    </>
-                  )} />
+                  <MemoryRing total={s.memory.total} available={s.memory.available != null ? s.memory.available : s.memory.total - s.memory.used} arc={(rr.filter((x) => x.arcsize != null).pop() || {}).arcsize} swap={s.swap} format={bytes} host="Proxmox" />
                   {s.rootfs && <Ring label="System disk" value={pct(s.rootfs.used, s.rootfs.total)} size={118} aside={(
                     <>
                       <b className="vital-title">{bytes(s.rootfs.total)} system disk</b>
@@ -1771,7 +1764,9 @@ export function Node() {
                 </div>
               </div>
               <div className="panel"><AreaChart title="Processor, last hour" times={rt} max={100} format={(v) => `${v.toFixed(0)}%`} series={[{ name: 'Processor', color: 'var(--m-cpu)', values: rr.map((x) => (x.cpu != null ? x.cpu * 100 : null)) }, { name: 'Waiting on disks', color: 'var(--m-io-w)', values: rr.map((x) => (x.iowait != null ? x.iowait * 100 : null)) }]} /></div>
-              <div className="panel"><AreaChart title="Memory, last hour" times={rt} max={s.memory.total} format={bytes} series={[{ name: 'Memory', color: 'var(--m-mem)', values: rr.map((x) => x.memused) }]} /></div>
+              <div className="panel"><AreaChart title="Memory, last hour" times={rt} max={s.memory.total} format={bytes} series={rr.some((x) => (x.arcsize || 0) > 64 * 1024 ** 2)
+                ? [{ name: 'In use', color: 'var(--m-mem)', values: rr.map((x) => (x.memused == null ? null : Math.max(0, x.memused - (x.arcsize || 0)))) }, { name: 'ZFS cache', color: 'var(--m-cache)', values: rr.map((x) => x.arcsize) }]
+                : [{ name: 'Memory', color: 'var(--m-mem)', values: rr.map((x) => x.memused) }]} /></div>
               <div className="panel"><AreaChart title="Network, last hour" times={rt} format={rate} series={[{ name: 'In', color: 'var(--m-net-in)', values: rr.map((x) => x.netin) }, { name: 'Out', color: 'var(--m-net-out)', values: rr.map((x) => x.netout) }]} /></div>
             </div>
             <Facts

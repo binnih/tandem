@@ -8,7 +8,7 @@ import { HostDisks, KindBadge, withShellReports } from './pve.jsx';
 import { HostCron } from './tn2.jsx';
 import { ago, bytes, cpuClock, cpuName, duration, loadWords, when } from '../format.js';
 import { Btn, Facts, HelpDot, Loading, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, useUI } from '../ui.jsx';
-import { AreaChart, Ring } from '../charts.jsx';
+import { AreaChart, Ring, MemoryRing } from '../charts.jsx';
 
 // Proxmox Backup Server: what Proxmox VE never tells you about your backups. Whether they
 // have been checked and still read back, whether old ones are being cleaned up, how much
@@ -705,6 +705,9 @@ function PbsHostBody({ d, api, server, shell }) {
   const hist = useLive(() => api.get('/nodes/localhost/rrd', { timeframe: 'hour', cf: 'AVERAGE' }).catch(() => []), [server.id], 30000);
   const upd = useLive(() => api.get('/nodes/localhost/apt/update').catch(() => []), [server.id], 0);
   const svc = useLive(() => api.get('/nodes/localhost/services').catch(() => []), [server.id], 20000);
+  // the ZFS cache size: not in the backup server's API, read over shell access when there is one
+  const arcSt = useLive(() => (shell ? hostCronAction(server.id, 'arc').catch(() => null) : Promise.resolve(null)), [server.id, shell], 30000);
+  const arc = arcSt.data && arcSt.data.size;
   const s = st.data;
   const rr = hist.data || [];
   const rt = rr.map((x) => x.time * 1000);
@@ -754,14 +757,7 @@ function PbsHostBody({ d, api, server, shell }) {
                       <span>No limit: it can use all {bytes(s.memory.total)} of {s.sharedOn === 'TrueNAS' ? 'TrueNAS' : 'the host'}&apos;s memory</span>
                       <span className="muted">This is its own use; the rest stays free for {s.sharedOn === 'TrueNAS' ? 'TrueNAS and its apps' : 'the host'}.</span>
                     </>
-                  )} /> : <Ring label="Memory" value={pctOf(s.memory.used, s.memory.total)} size={118} aside={(
-                    <>
-                      <b className="vital-title">{bytes(s.memory.total)} of memory</b>
-                      <span className="num">{bytes(s.memory.used)} in use</span>
-                      <span className="num">{bytes(s.memory.free != null ? s.memory.free : s.memory.total - s.memory.used)} free</span>
-                      {s.swap && s.swap.total ? <span className="muted num">Swap {bytes(s.swap.used)} of {bytes(s.swap.total)}</span> : null}
-                    </>
-                  )} />}
+                  )} /> : <MemoryRing total={s.memory.total} available={s.memory.free != null ? s.memory.free : s.memory.total - s.memory.used} arc={arc} swap={s.swap} format={bytes} host="the backup server" />}
                   {s.root && <Ring label="System disk" value={pctOf(s.root.used, s.root.total)} size={118} aside={(
                     <>
                       <b className="vital-title">{bytes(s.root.total)} system disk</b>

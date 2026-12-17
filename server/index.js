@@ -21,7 +21,7 @@ import { makeHostCron } from './hostcron.js';
 import { sshExec } from './ssh.js';
 import { makeHostSmart } from './hostsmart.js';
 
-const VERSION = '0.38.7';
+const VERSION = '0.38.8';
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dist');
 
 const versionCheck = makeVersionCheck({ current: VERSION, enabled: config.updateCheck.enabled, url: config.updateCheck.url });
@@ -434,6 +434,8 @@ async function handleHostCron(req, res) {
     if (what === 'list') return send(res, 200, { data: await hostCron.list(sid) });
     // disk health over the same SSH key
     if (what === 'smart') return send(res, 200, { data: await hostSmart.list(sid, !!body.force) });
+    // the ZFS cache size, for the memory ring (read-only)
+    if (what === 'arc') return send(res, 200, { data: await hostSmart.arc(sid) });
     // refreshing the update list and restarting a service on a backup server need more than
     // its API token is given, so with shell access they go over SSH instead
     if (what === 'aptupdate' || what === 'restartsvc') {

@@ -300,3 +300,25 @@ export const memLegend = (parts, format) => [
   { kind: 'extra', text: `${format(parts.cache)} ZFS cache` },
   { kind: 'free', text: `${format(parts.free)} free` },
 ];
+
+// The memory ring for any host. With a ZFS cache (TrueNAS, and Proxmox or a backup server
+// with ZFS pools) it splits memory into in use / ZFS cache / free, because Linux counts the
+// cache as used although ZFS gives it back the moment something needs it.
+export function MemoryRing({ total, available, arc, swap, format, size = 118, host = 'the system' }) {
+  if (!total) return <Ring label="Memory" value={0} size={size} />;
+  const avail = available != null ? available : total;
+  const swapLine = swap && swap.total ? <span className="muted">Swap {format(swap.used)} of {format(swap.total)}</span> : null;
+  if (Number(arc) > 64 * 1024 ** 2) {
+    const p = memParts(total, avail, arc);
+    return (
+      <Ring label="Memory" value={(p.used / total) * 100} extra={(p.cache / total) * 100} legend={memLegend(p, format)} size={size}
+        hint={`Memory: ${format(p.used)} in use by apps and ${host}, ${format(p.cache)} ZFS cache (given back when something needs it), ${format(p.free)} free, ${format(total)} in all`}
+        aside={<><b className="vital-title">{format(total)} of memory</b><span className="muted">The ZFS cache is given back the moment something needs it.</span>{swapLine}</>} />
+    );
+  }
+  const used = Math.max(0, total - avail);
+  return (
+    <Ring label="Memory" value={(used / total) * 100} size={size}
+      aside={<><b className="vital-title">{format(total)} of memory</b><span>{format(used)} in use</span><span>{format(avail)} free</span>{swapLine}</>} />
+  );
+}
