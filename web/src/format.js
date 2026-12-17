@@ -142,3 +142,7 @@ export function alertText(a) {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+// "Intel(R) Core(TM) i3-10105 CPU @ 3.70GHz" -> "Intel Core i3-10105", and its clock.
+export const cpuName = (m) => String(m || 'Processor').replace(/\((R|TM|tm|r)\)/g, '').replace(/\s*CPU\b/, '').replace(/\s*@.*$/, '').replace(/\s+\d+-Core Processor/i, '').replace(/\s+/g, ' ').trim();
+export const cpuClock = (m) => { const x = /@\s*([\d.]+)\s*GHz/i.exec(String(m || '')); return x ? `${x[1]} GHz` : ''; };

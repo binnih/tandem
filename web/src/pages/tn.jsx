@@ -4,7 +4,7 @@ import { nasDependents } from '../links.js';
 import { tn } from '../api.js';
 import { snap, useApi } from '../scope.jsx';
 import { useLive } from '../hooks.js';
-import { ago, alertText, bytes, cloudFolders, duration, pct, toDate, when } from '../format.js';
+import { ago, alertText, bytes, cloudFolders, cpuClock, cpuName, duration, loadWords, pct, toDate, when } from '../format.js';
 import { Btn, Facts, Loading, Md, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, copyText, useUI } from '../ui.jsx';
 
 import { AreaChart, DriveBays, Ring, SERIES, StackBar, memLegend, memParts } from '../charts.jsx';
@@ -27,10 +27,6 @@ const INTERNAL = /(^|\/)(\.system|\.ix-virt|ix-apps|ix-applications)(\/|$)/;
 // a name with a long run of characters and nowhere to wrap (an image hash, a UUID) may break
 // anywhere; ordinary names keep wrapping only between words
 const longRun = (name) => /[^\s/_.-]{28,}/.test(String(name || ''));
-
-// "Intel(R) Core(TM) i3-10105 CPU @ 3.70GHz" -> "Intel Core i3-10105", and its clock.
-const cpuName = (m) => String(m || 'Processor').replace(/\((R|TM|tm|r)\)/g, '').replace(/\s*CPU\b/, '').replace(/\s*@.*$/, '').replace(/\s+\d+-Core Processor/i, '').replace(/\s+/g, ' ').trim();
-const cpuClock = (m) => { const x = /@\s*([\d.]+)\s*GHz/i.exec(String(m || '')); return x ? `${x[1]} GHz` : ''; };
 
 export function cronWords(s) {
   if (!s) return '-';
@@ -2340,7 +2336,7 @@ export function System() {
               <>
                 <b className="vital-title" title={i.model}>{cpuName(i.model)}</b>
                 <span>{i.physical_cores ? `${i.physical_cores} cores, ` : ''}{i.cores} threads{cpuClock(i.model) ? ` · ${cpuClock(i.model)}` : ''}</span>
-                {i.loadavg && <span className="num" title="Average number of tasks waiting for the processor over the last 1, 5 and 15 minutes. Below the thread count means it keeps up.">Load {i.loadavg.map((x) => x.toFixed(2)).join(' · ')}</span>}
+                {(() => { const lw = loadWords(i.loadavg, i.cores); return lw && <span title={lw.title}>{lw.text}</span>; })()}
                 {i.uptime_seconds != null && <span className="muted">Up {duration(i.uptime_seconds)}</span>}
               </>
             ) : <span className="muted">…</span>} />

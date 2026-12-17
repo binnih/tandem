@@ -2007,3 +2007,6 @@ table.t td .sub.disk-why { display: block; max-width: 260px; margin-top: 3px; fo
 @media (max-width: 760px) { .rings.vitals { grid-template-columns: minmax(0, 1fr); } }
 /* the host vitals card holds details beside its rings, so it keeps the full width in every skin */
 :root .panel-grid > .panel.wide:has(> .rings.vitals) { grid-column: 1 / -1 !important; }
+.rings.vitals.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .rings.vitals.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .rings.vitals.three { grid-template-columns: minmax(0, 1fr); } }

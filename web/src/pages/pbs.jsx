@@ -6,7 +6,7 @@ import { useLive } from '../hooks.js';
 import { fromPbs } from '../smart.js';
 import { HostDisks, KindBadge, withShellReports } from './pve.jsx';
 import { HostCron } from './tn2.jsx';
-import { ago, bytes, duration, loadWords, when } from '../format.js';
+import { ago, bytes, cpuClock, cpuName, duration, loadWords, when } from '../format.js';
 import { Btn, Facts, HelpDot, Loading, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, useUI } from '../ui.jsx';
 import { AreaChart, Ring } from '../charts.jsx';
 
@@ -734,10 +734,30 @@ function PbsHostBody({ d, api, server, shell }) {
           <>
             <div className="panel-grid">
               <div className="panel wide">
-                <div className="rings" style={{ padding: 0 }}>
-                  <Ring label="Processor" value={(s.cpu || 0) * 100} sub={s.cpuinfo ? `${s.cpuinfo.cpus} threads` : ''} size={118} />
-                  <Ring label="Memory" value={pctOf(s.memory.used, s.memory.total)} sub={`${bytes(s.memory.used)} / ${bytes(s.memory.total)}`} size={118} />
-                  {s.root && <Ring label="System disk" value={pctOf(s.root.used, s.root.total)} sub={`${bytes(s.root.used)} / ${bytes(s.root.total)}`} size={118} />}
+                <div className="rings vitals three" style={{ padding: 0 }}>
+                  <Ring label="Processor" value={(s.cpu || 0) * 100} size={118} aside={(
+                    <>
+                      <b className="vital-title" title={s.cpuinfo && s.cpuinfo.model}>{cpuName(s.cpuinfo && s.cpuinfo.model)}</b>
+                      {s.cpuinfo && <span>{s.cpuinfo.cores ? `${(s.cpuinfo.cores || 0) * (s.cpuinfo.sockets || 1)} cores, ` : ''}{s.cpuinfo.cpus} threads{cpuClock(s.cpuinfo.model) ? ` · ${cpuClock(s.cpuinfo.model)}` : s.cpuinfo.mhz ? ` · ${(Number(s.cpuinfo.mhz) / 1000).toFixed(2)} GHz` : ''}</span>}
+                      {(() => { const lw = loadWords(s.loadavg, s.cpuinfo && s.cpuinfo.cpus); return lw && <span title={lw.title}>{lw.text}</span>; })()}
+                      {s.uptime != null && <span className="muted">Up {duration(s.uptime)}</span>}
+                    </>
+                  )} />
+                  <Ring label="Memory" value={pctOf(s.memory.used, s.memory.total)} size={118} aside={(
+                    <>
+                      <b className="vital-title">{bytes(s.memory.total)} of memory</b>
+                      <span className="num">{bytes(s.memory.used)} in use</span>
+                      <span className="num">{bytes(s.memory.free != null ? s.memory.free : s.memory.total - s.memory.used)} free</span>
+                      {s.swap && s.swap.total ? <span className="muted num">Swap {bytes(s.swap.used)} of {bytes(s.swap.total)}</span> : null}
+                    </>
+                  )} />
+                  {s.root && <Ring label="System disk" value={pctOf(s.root.used, s.root.total)} size={118} aside={(
+                    <>
+                      <b className="vital-title">{bytes(s.root.total)} system disk</b>
+                      <span className="num">{bytes(s.root.used)} used</span>
+                      <span className="num">{bytes(s.root.avail != null ? s.root.avail : s.root.total - s.root.used)} free</span>
+                    </>
+                  )} />}
                 </div>
               </div>
               <div className="panel"><AreaChart title="Processor, last hour" times={rt} max={100} format={(v) => `${v.toFixed(0)}%`} series={[{ name: 'Processor', color: 'var(--m-cpu)', values: rr.map((x) => (x.cpu != null ? x.cpu * 100 : null)) }]} /></div>
@@ -751,7 +771,6 @@ function PbsHostBody({ d, api, server, shell }) {
                 ['Kernel', (s['current-kernel'] && s['current-kernel'].release) || s.kversion],
                 ['Processor', s.cpuinfo && `${s.cpuinfo.model || 'Processor'} (${s.cpuinfo.cpus} threads)`],
                 ['Running for', s.uptime != null ? duration(s.uptime) : null],
-                ['Load', (() => { const lw = loadWords(s.loadavg, s.cpuinfo && s.cpuinfo.cpus); return lw && <span title={lw.title}>{lw.text}</span>; })()],
               ]}
             />
           </>

@@ -9,7 +9,7 @@ import { askShell } from './servers.jsx';
 import { useLive } from '../hooks.js';
 import { fromProxmox } from '../smart.js';
 import { SmartReport, diskReason, diskRowClass, smartVerdict } from './tn.jsx';
-import { ago, bytes, duration, loadWords, pct, when } from '../format.js';
+import { ago, bytes, cpuClock, cpuName, duration, loadWords, pct, when } from '../format.js';
 import { Btn, Facts, Loading, Md, Meter, MoreBtn, Page, Search, Section, Status, Switch, Table, Tabs, useUI } from '../ui.jsx';
 
 import { AreaChart, Ring, SERIES, StackBar } from '../charts.jsx';
@@ -1744,10 +1744,30 @@ export function Node() {
           <>
             <div className="panel-grid">
               <div className="panel wide">
-                <div className="rings" style={{ padding: 0 }}>
-                  <Ring label="Processor" value={(s.cpu || 0) * 100} sub={s.cpuinfo ? `${s.cpuinfo.cpus} threads` : ''} size={118} />
-                  <Ring label="Memory" value={pct(s.memory.used, s.memory.total)} sub={`${bytes(s.memory.used)} / ${bytes(s.memory.total)}`} size={118} />
-                  <Ring label="System disk" value={pct(s.rootfs.used, s.rootfs.total)} sub={`${bytes(s.rootfs.used)} / ${bytes(s.rootfs.total)}`} size={118} />
+                <div className="rings vitals three" style={{ padding: 0 }}>
+                  <Ring label="Processor" value={(s.cpu || 0) * 100} size={118} aside={(
+                    <>
+                      <b className="vital-title" title={s.cpuinfo && s.cpuinfo.model}>{cpuName(s.cpuinfo && s.cpuinfo.model)}</b>
+                      {s.cpuinfo && <span>{s.cpuinfo.cores ? `${(s.cpuinfo.cores || 0) * (s.cpuinfo.sockets || 1)} cores, ` : ''}{s.cpuinfo.cpus} threads{cpuClock(s.cpuinfo.model) ? ` · ${cpuClock(s.cpuinfo.model)}` : s.cpuinfo.mhz ? ` · ${(Number(s.cpuinfo.mhz) / 1000).toFixed(2)} GHz` : ''}</span>}
+                      {(() => { const lw = loadWords(s.loadavg, s.cpuinfo && s.cpuinfo.cpus); return lw && <span title={lw.title}>{lw.text}</span>; })()}
+                      {s.uptime != null && <span className="muted">Up {duration(s.uptime)}</span>}
+                    </>
+                  )} />
+                  <Ring label="Memory" value={pct(s.memory.used, s.memory.total)} size={118} aside={(
+                    <>
+                      <b className="vital-title">{bytes(s.memory.total)} of memory</b>
+                      <span className="num">{bytes(s.memory.used)} in use</span>
+                      <span className="num">{bytes(s.memory.free != null ? s.memory.free : s.memory.total - s.memory.used)} free</span>
+                      {s.swap && s.swap.total ? <span className="muted num">Swap {bytes(s.swap.used)} of {bytes(s.swap.total)}</span> : null}
+                    </>
+                  )} />
+                  {s.rootfs && <Ring label="System disk" value={pct(s.rootfs.used, s.rootfs.total)} size={118} aside={(
+                    <>
+                      <b className="vital-title">{bytes(s.rootfs.total)} system disk</b>
+                      <span className="num">{bytes(s.rootfs.used)} used</span>
+                      <span className="num">{bytes(s.rootfs.avail != null ? s.rootfs.avail : s.rootfs.total - s.rootfs.used)} free</span>
+                    </>
+                  )} />}
                 </div>
               </div>
               <div className="panel"><AreaChart title="Processor, last hour" times={rt} max={100} format={(v) => `${v.toFixed(0)}%`} series={[{ name: 'Processor', color: 'var(--m-cpu)', values: rr.map((x) => (x.cpu != null ? x.cpu * 100 : null)) }, { name: 'Waiting on disks', color: 'var(--m-io-w)', values: rr.map((x) => (x.iowait != null ? x.iowait * 100 : null)) }]} /></div>
@@ -1761,7 +1781,6 @@ export function Node() {
                 ['Kernel', s['current-kernel'] && s['current-kernel'].release],
                 ['Processor', s.cpuinfo && `${s.cpuinfo.model} (${s.cpuinfo.cpus} threads)`],
                 ['Running for', duration(s.uptime)],
-                ['Load', (() => { const lw = loadWords(s.loadavg, s.cpuinfo && s.cpuinfo.cpus); return lw && <span title={lw.title}>{lw.text}</span>; })()],
               ]}
             />
           </>
