@@ -212,7 +212,30 @@ export function makeLeftovers({ servers, dataDir, demo, notify }) {
     for (const id of Object.keys(cfg.auto)) await autoRun(id).catch(() => {});
   }
 
+  // Where a backup on this datastore can be restored: every added Proxmox server whose storage
+  // settings point at it, with the nodes that may use that storage.
+  async function targets(pbsId, store) {
+    const hit = servers.pick('pbs', pbsId);
+    if (!hit || !hit.client) throw new Error((hit && hit.problem) || 'That backup server is not connected.');
+    const me = await identity(hit);
+    const out = [];
+    for (const p of servers.list().filter((s) => s.kind === 'pve')) {
+      const c = servers.pick('pve', p.id);
+      if (!c || !c.client) continue;
+      const [storage, nodes] = await Promise.all([c.client.request('GET', '/storage').catch(() => []), c.client.request('GET', '/nodes').catch(() => [])]);
+      const online = (nodes || []).filter((n) => n.status === 'online').map((n) => n.node).sort();
+      for (const st of storage || []) {
+        if (!pointsHere(st, me) || st.datastore !== store || st.namespace || Number(st.disable) === 1) continue;
+        const allowed = st.nodes ? String(st.nodes).split(',').map((x) => x.trim()) : null;
+        const usable = allowed ? online.filter((n) => allowed.includes(n)) : online;
+        if (usable.length) out.push({ pveId: p.id, pveName: p.name, storage: st.storage, nodes: usable });
+      }
+    }
+    return out;
+  }
+
   return {
+    targets,
     async status(pbsId) {
       const res = await check(pbsId);
       const a = cfg.auto[pbsId] || { on: false, days: 30 };

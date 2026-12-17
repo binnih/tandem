@@ -21,7 +21,7 @@ import { makeHostCron } from './hostcron.js';
 import { sshExec } from './ssh.js';
 import { makeHostSmart } from './hostsmart.js';
 
-const VERSION = '0.37.1';
+const VERSION = '0.38.0';
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dist');
 
 const versionCheck = makeVersionCheck({ current: VERSION, enabled: config.updateCheck.enabled, url: config.updateCheck.url });
@@ -526,6 +526,7 @@ async function handleLeftovers(req, res) {
   const where = `pbs ${hit.spec.name}`;
   try {
     if (what === 'status') return send(res, 200, { data: await leftovers.status(sid) });
+    if (what === 'targets') return send(res, 200, { data: await leftovers.targets(sid, String(body.store || '')) });
     if (config.readOnly) return send(res, 403, { error: 'Tandem is in read-only mode (READ_ONLY=true).' });
     let data;
     if (what === 'remove') {

@@ -144,6 +144,11 @@ the connection, and saves it. A Proxmox cluster is added once, by the address of
   as a zip, without restoring the whole machine.
   It needs an API token with the roles Datastore Admin and Audit on path `/` (Audit alone works
   for looking only).
+- **Restore a whole machine, even one that no longer exists**: Proxmox, Backups lists every
+  machine with backups that server can read, the deleted ones included, and restores any of them
+  as a new machine (on its old ID when that is free, keeping its network addresses if you
+  like). The backup server's Backups page offers the same from each machine's and each backup's
+  menu; with more than one Proxmox server or node, you choose where it goes.
 - **Clean out backups left behind**: the backup server's Backups page lists machines that no
   longer exist on Proxmox but still have backups (pruning always keeps the last few of every
   machine, so these stay forever). Remove them one at a time, or switch on a daily clean-up
@@ -262,8 +267,8 @@ Image tags:
 | Tag | What you get |
 |---|---|
 | `latest` | The newest build of `main`. Moves often |
-| `0.37.1` | Exactly that release. Never changes |
-| `0.37` | The newest `0.37.x` release |
+| `0.38.0` | Exactly that release. Never changes |
+| `0.38` | The newest `0.38.x` release |
 
 Watchtower and similar tools work with `latest`. Pin a version tag if you would rather update
 on purpose.

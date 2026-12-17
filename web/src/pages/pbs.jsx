@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { fleetAction, hostCronAction, leftoversAction, pbsOf } from '../api.js';
+import { KIND_OF, restoreMachine } from './restoreMachine.jsx';
 import { StatusCtx } from '../ctx.js';
 import { useLive } from '../hooks.js';
 import { fromPbs } from '../smart.js';
@@ -341,7 +342,29 @@ function Verified({ v }) {
   if (!v) return <Status tone="off">Not checked yet</Status>;
   return <Status tone={v.state === 'ok' ? 'good' : 'bad'}>{v.state === 'ok' ? 'Readable' : 'FAILED'}</Status>;
 }
-function MachineBackups({ api, store, group, can, canVerify, changed }) {
+// Restore a machine from this backup server: Proxmox does it, at a node the person picks among
+// every added Proxmox server set up to use this datastore.
+async function restoreFromPbs(ui, serverId, store, group, onlyTime) {
+  let targets;
+  let snaps = group.snaps;
+  try {
+    targets = await leftoversAction('targets', { server: serverId, store });
+    if (!snaps) {
+      const all = await pbsOf(serverId).get(`/admin/datastore/${encodeURIComponent(store)}/snapshots`, { 'backup-type': group.type, 'backup-id': group.id });
+      snaps = all.filter((b) => b['backup-type'] === group.type && String(b['backup-id']) === String(group.id));
+    }
+  } catch (e) {
+    return ui.toast(e.message, 'bad');
+  }
+  if (!targets.length) return ui.toast(`No Proxmox server added to Tandem uses ${store} on this backup server, so none can restore from it. Add it in Proxmox under Datacenter, Storage, Add, Proxmox Backup Server.`, 'bad');
+  const list = [...snaps].sort((a, b) => b['backup-time'] - a['backup-time']).filter((b) => !onlyTime || b['backup-time'] === onlyTime);
+  return restoreMachine(ui, {
+    name: group.name, kind: KIND_OF[group.type], vmid: Number(group.id), targets, pbsRef: { type: group.type, id: group.id },
+    backups: list.map((b) => ({ time: b['backup-time'], size: b.size })),
+  });
+}
+
+function MachineBackups({ api, store, group, can, canVerify, changed, serverId, canRestore }) {
   const ui = useUI();
   const [rows, setRows] = useState(group.snaps);
   const [busy, setBusy] = useState({}); // backup-time -> 'verify' | 'protect'
@@ -410,6 +433,7 @@ function MachineBackups({ api, store, group, can, canVerify, changed }) {
   const backupMenu = (b) => {
     const working = !!busy[b['backup-time']];
     return [
+      canRestore && { label: 'Restore to Proxmox…', onClick: () => restoreFromPbs(ui, serverId, store, group, b['backup-time']) },
       canVerify && { label: busy[b['backup-time']] === 'verify' ? 'Being checked…' : 'Verify now', disabled: working, onClick: () => verify(b) },
       can && { label: b.protected ? 'Unprotect (pruning may remove it)' : 'Protect (never pruned)', disabled: working, onClick: () => protect(b) },
     ];
@@ -426,7 +450,7 @@ function MachineBackups({ api, store, group, can, canVerify, changed }) {
           { key: 'size', head: 'Size', help: 'pbs-size', cls: 'num', right: true, sort: (b) => b.size || 0, cell: (b) => (b.size ? bytes(b.size) : '-') },
           { key: 'ver', head: 'Checked', help: 'pbs-checked', cell: (b) => (busy[b['backup-time']] === 'verify' ? <Status tone="warn">Being checked…</Status> : <Verified v={b.verification} />) },
           { key: 'prot', head: 'Protected', help: 'pbs-protected', cell: (b) => (b.protected ? <Status tone="good">Kept forever</Status> : <span className="muted">No</span>) },
-          { key: 'act', head: '', right: true, cell: (b) => (can || canVerify ? <div className="row-actions"><MoreBtn label={`Actions for the backup of ${when(b['backup-time'])}`} items={() => backupMenu(b)} /></div> : null) },
+          { key: 'act', head: '', right: true, cell: (b) => (can || canVerify || canRestore ? <div className="row-actions"><MoreBtn label={`Actions for the backup of ${when(b['backup-time'])}`} items={() => backupMenu(b)} /></div> : null) },
         ]}
       />
     </>
@@ -508,6 +532,7 @@ function Leftovers({ server, reload, readOnly }) {
           <Table
             rows={rows}
             rowKey={(lo) => lo.key}
+            onContext={(lo, e) => ui.menu(e, readOnly ? [] : [{ label: 'Restore to Proxmox…', onClick: () => restoreFromPbs(ui, server.id, lo.store, lo) }, '-', { label: 'Remove its backups', danger: true, disabled: lo.protectedCount > 0, onClick: () => remove(lo) }])}
             empty="Nothing left behind"
             emptyHint={`Every machine with backups here still exists on ${d.sources.join(', ')}.`}
             cols={[
@@ -516,7 +541,7 @@ function Leftovers({ server, reload, readOnly }) {
               { key: 'n', head: 'Backups', cls: 'num', sort: (lo) => lo.count, cell: (lo) => (<>{lo.count}{lo.protectedCount ? <span className="sub">{lo.protectedCount} protected</span> : null}</>) },
               { key: 'last', head: 'Last backup', sort: (lo) => lo.last, cell: (lo) => (<>{when(lo.last)}<span className="sub">{ago(lo.last)}</span></>) },
               { key: 'size', head: 'Newest size', cls: 'num', right: true, sort: (lo) => lo.size, cell: (lo) => (lo.size ? bytes(lo.size) : '-') },
-              { key: 'act', head: '', right: true, cell: (lo) => (readOnly ? null : <div className="row-actions"><Btn sm kind="danger" disabled={busy === lo.key || lo.protectedCount > 0} title={lo.protectedCount ? 'Unprotect its protected backups first' : undefined} onClick={() => remove(lo)}>{busy === lo.key ? 'Removing…' : 'Remove'}</Btn></div>) },
+              { key: 'act', head: '', right: true, cell: (lo) => (readOnly ? null : <div className="row-actions"><Btn sm onClick={() => restoreFromPbs(ui, server.id, lo.store, lo)}>Restore</Btn><Btn sm kind="danger" disabled={busy === lo.key || lo.protectedCount > 0} title={lo.protectedCount ? 'Unprotect its protected backups first' : undefined} onClick={() => remove(lo)}>{busy === lo.key ? 'Removing…' : 'Remove'}</Btn></div>) },
             ]}
           />
           {!readOnly && (
@@ -555,7 +580,7 @@ export function PbsBackups() {
   const status = useContext(StatusCtx);
   const [q, setQ] = useState('');
   return (
-    <PbsPage title="Backups" lede="Every machine with backups on the backup server: how many, how recent, and whether they have been read back successfully. Restoring is done from the machine's own Backups tab under Proxmox.">
+    <PbsPage title="Backups" lede="Every machine with backups on the backup server: how many, how recent, and whether they have been read back successfully. Restore one to Proxmox from its row's menu.">
       {(d, reload, api, server) => [...d.stores.filter((s) => !s.error).map((s) => {
         const by = new Map();
         for (const b of s.snaps) {
@@ -567,13 +592,16 @@ export function PbsBackups() {
           g.snaps.sort((a, b) => b['backup-time'] - a['backup-time']);
           return { ...g, name: g.snaps[0].comment || `ID ${g.id}`, newest: g.snaps[0], ok: g.snaps.filter((b) => b.verification && b.verification.state === 'ok').length, bad: g.snaps.filter((b) => b.verification && b.verification.state !== 'ok').length, kept: g.snaps.filter((b) => b.protected).length };
         }).filter((g) => !q || `${g.name} ${g.id} ${KIND_WORD[g.type]}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-        const open = (g) => ui.view({ title: `Backups of ${g.name}`, content: <MachineBackups api={api} store={s.store} group={g} can={d.canChange} canVerify={d.canVerify} changed={reload} /> });
+        const canRestore = !status.readOnly;
+        const open = (g) => ui.view({ title: `Backups of ${g.name}`, content: <MachineBackups api={api} store={s.store} group={g} can={d.canChange} canVerify={d.canVerify} changed={reload} serverId={server.id} canRestore={canRestore} /> });
+        const rowMenu = (g) => [{ label: 'Show its backups', onClick: () => open(g) }, canRestore && { label: 'Restore to Proxmox…', onClick: () => restoreFromPbs(ui, server.id, s.store, g) }];
         return (
           <Section key={s.store} title={`Datastore ${s.store}`} hint="Choose a machine to see each of its backups, verify one now, or protect one from being removed." actions={<Search value={q} onChange={setQ} placeholder="Search by name or ID" />}>
             <Table
               rows={groups}
               rowKey={(g) => g.key}
               onRow={open}
+              onContext={(g, e) => ui.menu(e, rowMenu(g))}
               empty="No backups"
               emptyHint="Nothing has been backed up to this datastore yet."
               cols={[
@@ -583,6 +611,7 @@ export function PbsBackups() {
                 { key: 'size', head: 'Newest size', cls: 'num', right: true, sort: (g) => g.newest.size || 0, cell: (g) => (g.newest.size ? bytes(g.newest.size) : '-') },
                 { key: 'ver', head: 'Checked', help: 'pbs-checked', sort: (g) => (g.bad ? 0 : g.ok === g.snaps.length ? 2 : 1), cell: (g) => (g.bad ? <Status tone="bad">{g.bad} FAILED</Status> : g.ok === g.snaps.length ? <Status tone="good">All readable</Status> : <Status tone="off">{g.ok} of {g.snaps.length} checked</Status>) },
                 { key: 'kept', head: 'Protected', help: 'pbs-protected', cls: 'num', sort: (g) => g.kept, cell: (g) => g.kept || <span className="muted">-</span> },
+                { key: 'act', head: '', right: true, cell: (g) => <div className="row-actions"><MoreBtn label={`Actions for ${g.name}`} items={() => rowMenu(g)} /></div> },
               ]}
             />
           </Section>

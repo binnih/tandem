@@ -4,6 +4,7 @@ import { fleetAction, hostCronAction, pve, serverOf } from '../api.js';
 import { snap, useApi } from '../scope.jsx';
 import { MigrateGuest } from './transfer.jsx';
 import { BrowseBackup } from './restore.jsx';
+import { restoreMachine } from './restoreMachine.jsx';
 import { askShell } from './servers.jsx';
 import { useLive } from '../hooks.js';
 import { fromProxmox } from '../smart.js';
@@ -1374,8 +1375,83 @@ export function StorageContent({ node, storage }) {
 
 /* ---------- Backups ---------- */
 
+// Every machine with backups that this Proxmox server can read, the deleted ones included,
+// so a machine with no page of its own any more can still be brought back.
+function RestoreList({ pve, pveId, readOnly }) {
+  const ui = useUI();
+  const status = useContext(StatusCtx);
+  const me = (status.servers || []).find((x) => x.id === pveId);
+  const [show, setShow] = useState(null); // 'gone' | 'all'
+  const [q, setQ] = useState('');
+  const st = useLive(async () => {
+    const [nodes, res] = await Promise.all([pve.get('/nodes'), pve.get('/cluster/resources', { type: 'vm' })]);
+    const online = nodes.filter((n) => n.status === 'online').map((n) => n.node).sort();
+    const seen = new Set();
+    const items = [];
+    for (const node of online) {
+      const stores = await pve.get(`/nodes/${node}/storage`, { content: 'backup', enabled: 1 }).catch(() => []);
+      for (const x of stores) {
+        if (x.active === 0) continue;
+        const shared = !!Number(x.shared) || x.type === 'pbs';
+        const key = shared ? x.storage : `${node}/${x.storage}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const list = await pve.get(`/nodes/${node}/storage/${encodeURIComponent(x.storage)}/content`, { content: 'backup' }).catch(() => []);
+        for (const b of list) {
+          if (b.vmid == null) continue;
+          const kind = b.subtype || (/vzdump-lxc|\/ct\//.test(b.volid) ? 'lxc' : 'qemu');
+          items.push({ volid: b.volid, time: b.ctime, size: b.size, notes: b.notes, kind, vmid: Number(b.vmid), storage: x.storage, node, shared, nodes: shared ? online : [node] });
+        }
+      }
+    }
+    const by = new Map();
+    for (const b of items) {
+      const k = `${b.kind}/${b.vmid}`;
+      if (!by.has(k)) by.set(k, { key: k, kind: b.kind, vmid: b.vmid, backups: [] });
+      by.get(k).backups.push(b);
+    }
+    return [...by.values()].map((g) => {
+      g.backups.sort((a, b) => b.time - a.time);
+      const now = res.find((r) => Number(r.vmid) === g.vmid);
+      return { ...g, name: (g.backups.find((b) => b.notes) || {}).notes || `ID ${g.vmid}`, now: now ? now.name || `ID ${now.vmid}` : null, sameName: now && (g.backups[0].notes || '') === (now.name || '') };
+    });
+  }, [pveId], 120000);
+  const rows = st.data || [];
+  const gone = rows.filter((g) => !g.now);
+  const mode = show || (gone.length ? 'gone' : 'all');
+  const shown = (mode === 'gone' ? gone : rows).filter((g) => !q || `${g.name} ${g.vmid}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const restore = (g) => restoreMachine(ui, {
+    name: g.name, kind: g.kind, vmid: g.vmid, backups: g.backups,
+    targets: [{ pveId, pveName: me ? me.name : 'Proxmox', nodes: g.backups[0].nodes }],
+  });
+  const menu = (g) => [{ label: 'Restore…', disabled: readOnly, onClick: () => restore(g) }];
+  return (
+    <Section title="Restore a machine" hint="Every machine with backups this server can read, including ones that no longer exist here. A restore makes a new machine; to restore over a machine that still exists, use its own Backups tab."
+      actions={<><div className="seg" role="group" aria-label="Which machines"><button type="button" aria-pressed={mode === 'gone'} onClick={() => setShow('gone')}>No longer here <span className="count">{gone.length}</span></button><button type="button" aria-pressed={mode === 'all'} onClick={() => setShow('all')}>All <span className="count">{rows.length}</span></button></div><Search value={q} onChange={setQ} placeholder="Search by name or ID" /></>}>
+      <Loading state={st}>
+        <Table
+          rows={shown}
+          rowKey={(g) => g.key}
+          onContext={(g, e) => ui.menu(e, menu(g))}
+          empty={mode === 'gone' ? 'Every backed-up machine still exists' : 'No backups'}
+          emptyHint={mode === 'gone' ? 'Choose All to restore a copy of one that is still here.' : 'This server cannot read any backup storage.'}
+          cols={[
+            { key: 'name', head: 'Machine', cls: 'name', sort: (g) => g.name, cell: (g) => (<>{g.name}<span className="sub">{g.kind === 'lxc' ? 'Container' : 'Virtual machine'} {g.vmid}</span></>) },
+            { key: 'now', head: 'On Proxmox now', sort: (g) => (g.now ? 1 : 0), cell: (g) => (!g.now ? <Status tone="off">No longer here</Status> : g.sameName ? <Status tone="good">Still here</Status> : <Status tone="warn">ID used by {g.now}</Status>) },
+            { key: 'n', head: 'Backups', cls: 'num', sort: (g) => g.backups.length, cell: (g) => g.backups.length },
+            { key: 'new', head: 'Newest', sort: (g) => g.backups[0].time, cell: (g) => (<>{when(g.backups[0].time)}<span className="sub">{ago(g.backups[0].time)} · {g.backups[0].storage}</span></>) },
+            { key: 'size', head: 'Size', cls: 'num', right: true, sort: (g) => g.backups[0].size || 0, cell: (g) => (g.backups[0].size ? bytes(g.backups[0].size) : '-') },
+            { key: 'act', head: '', right: true, cell: (g) => (readOnly ? null : <div className="row-actions"><Btn sm onClick={() => restore(g)}>Restore</Btn></div>) },
+          ]}
+        />
+      </Loading>
+    </Section>
+  );
+}
+
 export function Backups() {
-  const { tn, pve, docker } = useApi();
+  const { tn, pve, docker, pveId } = useApi();
+  const status = useContext(StatusCtx);
   const waitTask = (node, upid, ms) => waitTaskWith(pve, node, upid, ms);
   const ui = useUI();
   const { node, nodes, setPicked } = usePickedNode();
@@ -1410,6 +1486,7 @@ export function Backups() {
           <TaskTable node={node} rows={recent.data} empty="No backup has run recently" />
         </Loading>
       </Section>
+      <RestoreList pve={pve} pveId={pveId} readOnly={!!status.readOnly} />
     </Page>
   );
 }
