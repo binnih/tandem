@@ -231,6 +231,8 @@ export function makeFleet({ servers, dataDir, demo, onEnd }) {
         try {
           await (s.kind === 'pve' || s.kind === 'pbs' ? onePve(s) : one(s));
         } catch (e) {
+          // machines shut down for this server come back up, whatever went wrong after that
+          if (run.shutdown && (s.guests || []).some((g) => g.stopped)) await guests(s, 'start').catch(() => {});
           set(s, { state: 'failed', detail: e.message || 'Something went wrong' });
           log(s, `failed: ${e.message}`);
           run.status = 'stopped';

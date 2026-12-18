@@ -174,7 +174,7 @@ export function makeMock({ second = false } = {}) {
     if (key === 'GET /storage') {
       return [...storages.map((s) => ({ storage: s.storage, type: s.plugintype, content: s.content, ...(s.plugintype === 'nfs' ? { server: NAS_IP, export: s.storage === 'nas-backups' ? '/mnt/tank/backups/proxmox' : '/mnt/fast/vm-nfs' } : {}) })),
         // the backup server's entry (configuration only: not shown as a storage elsewhere)
-        { storage: 'pbs', type: 'pbs', content: 'backup', server: 'pbs.demo', datastore: 'backups', fingerprint: '11:bb:00' }];
+        { storage: 'pbs', type: 'pbs', content: 'backup', server: 'pbs.demo', datastore: 'backups', username: 'pve@pbs', fingerprint: '11:bb:00' }];
     }
     if (key === 'GET /cluster/nextid') return Math.max(...guests.map((g) => g.vmid)) + 1;
     if (key === 'GET /cluster/tasks') return tasks.slice(0, 60).map(({ log, ...t }) => t);

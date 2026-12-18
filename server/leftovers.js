@@ -7,7 +7,8 @@
 // Deleting backups cannot be undone, so the rules are strict:
 // - A datastore is judged only when a Proxmox server added to Tandem is set up to back up to
 //   it (its storage settings name this backup server, by address or certificate fingerprint).
-//   Backups that come from a Proxmox Tandem does not know are never called leftovers.
+//   Within it, only backups owned by the user those storage settings log in as are judged, so
+//   backups from a Proxmox Tandem does not know (another user or token) are never called leftovers.
 // - When any added Proxmox server does not answer, nothing is decided: a missing answer would
 //   make every one of its machines look deleted.
 // - Removal checks everything again on the server at that moment; the page's list is not trusted.
@@ -98,7 +99,7 @@ export function makeLeftovers({ servers, dataDir, demo, notify }) {
         if (!guests.has(k)) guests.set(k, []);
         guests.get(k).push({ name: r.name || '', where: p.name });
       }
-      for (const st of storage || []) if (pointsHere(st, me)) sources.push({ pve: p.name, store: st.datastore, ns: st.namespace || '' });
+      for (const st of storage || []) if (pointsHere(st, me)) sources.push({ pve: p.name, store: st.datastore, ns: st.namespace || '', owner: st.username || '' });
     }
     out.decided = true;
     out.sources = [...new Set(sources.map((s) => s.pve))];
@@ -109,12 +110,16 @@ export function makeLeftovers({ servers, dataDir, demo, notify }) {
       out.stores.push(entry);
       if (!from.length) { entry.reason = 'No Proxmox server added to Tandem backs up to this datastore, so its backups are not judged.'; continue; }
       if (!from.some((s) => !s.ns)) { entry.reason = 'Proxmox backs up into a namespace here; Tandem only checks the top level of a datastore.'; continue; }
+      // the user or token each Proxmox logs in as owns its backups; anyone else's are not ours to judge
+      const owners = new Set(from.filter((s) => !s.ns && s.owner).map((s) => s.owner));
+      if (!owners.size) { entry.reason = 'Proxmox\'s storage settings do not say which user it backs up as, so Tandem cannot tell its backups from anyone else\'s here.'; continue; }
       const snaps = await hit.client.request('GET', `/admin/datastore/${encodeURIComponent(ds.store)}/snapshots`).catch(() => null);
       if (!snaps) { entry.reason = 'The backup server would not list this datastore\'s backups.'; continue; }
       entry.decided = true;
       const by = new Map();
       for (const b of snaps) {
         if (!WORD[b['backup-type']]) continue; // host backups belong to no Proxmox machine
+        if (!owners.has(b.owner)) continue; // made by a Proxmox (or user) Tandem does not know
         const k = `${b['backup-type']}/${b['backup-id']}`;
         if (!by.has(k)) by.set(k, []);
         by.get(k).push(b);
