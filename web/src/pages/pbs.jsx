@@ -539,6 +539,8 @@ function CleanupJob({ server, readOnly }) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // what the clean-up would take at its next run with these settings
   const due = (n) => rows.filter((lo) => lo.why === 'gone' && !lo.protectedCount && Date.now() / 1000 - lo.last >= n * 86400);
+  // the backup server does not record which Proxmox made a backup, only the user it logged in as
+  const sameUser = ' Tandem tells Proxmox servers apart by the user or token they back up as. If a Proxmox that is not added to Tandem backs up here as the same user, its machines look gone too: give it its own token first.';
   const saveAuto = async (on, n) => {
     const d2 = Math.round(Number(n));
     if (!(d2 >= 7 && d2 <= 365)) { ui.toast('Choose between 7 and 365 days.', 'bad'); setDays(null); return; }
@@ -547,8 +549,8 @@ function CleanupJob({ server, readOnly }) {
       const ok = await ui.confirm({
         title: auto.on ? `Remove machines gone for ${d2} days or more?` : 'Switch on the daily clean-up?',
         body: list.length
-          ? `At its next run (${atWords}) it will remove every backup of: ${list.map((lo) => `${lo.name} (${lo.type === 'vm' ? 'VM' : 'CT'} ${lo.id})`).join(', ')}. Removed backups cannot be restored. To keep one, protect one of its backups first.`
-          : `Nothing qualifies right now. From then on it removes, every day at ${atWords}, the backups of machines that have been gone from Proxmox for ${d2} days. Removed backups cannot be restored.`,
+          ? `At its next run (${atWords}) it will remove every backup of: ${list.map((lo) => `${lo.name} (${lo.type === 'vm' ? 'VM' : 'CT'} ${lo.id})`).join(', ')}. Removed backups cannot be restored. To keep one, protect one of its backups first.${sameUser}`
+          : `Nothing qualifies right now. From then on it removes, every day at ${atWords}, the backups of machines that have been gone from Proxmox for ${d2} days. Removed backups cannot be restored.${sameUser}`,
         action: auto.on ? 'Save' : 'Switch on', danger: list.length > 0,
       });
       if (!ok) { setDays(null); return; }

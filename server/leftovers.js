@@ -7,8 +7,10 @@
 // Deleting backups cannot be undone, so the rules are strict:
 // - A datastore is judged only when a Proxmox server added to Tandem is set up to back up to
 //   it (its storage settings name this backup server, by address or certificate fingerprint).
-//   Within it, only backups owned by the user those storage settings log in as are judged, so
-//   backups from a Proxmox Tandem does not know (another user or token) are never called leftovers.
+//   Within it, only backups owned by the user or token those storage settings log in as are
+//   judged. A Proxmox Tandem does not know that uses another user or token is left alone; one
+//   that backs up as the SAME user cannot be told apart (the backup server does not record which
+//   Proxmox made a backup), so its machines look gone. Each Proxmox needs its own token for that.
 // - When any added Proxmox server does not answer, nothing is decided: a missing answer would
 //   make every one of its machines look deleted.
 // - Removal checks everything again on the server at that moment; the page's list is not trusted.

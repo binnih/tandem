@@ -230,7 +230,13 @@ export const shellSessions = () => openShells;
 export function attachShell(server, { config: baseConfig, servers, dockerTarget, hostAllowed, audit, community }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
-    const u = new URL(req.url, 'http://x');
+    let u;
+    try {
+      u = new URL(req.url, 'http://x');
+    } catch {
+      socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+      return socket.destroy();
+    }
     // Which server this terminal or screen is for. The rest of this handler
     // sees it the way it always has: one Proxmox, one TrueNAS.
     const sid = u.searchParams.get('server') || '';
