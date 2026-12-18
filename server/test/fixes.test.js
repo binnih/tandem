@@ -1,5 +1,5 @@
 // Run with: npm test (in server/). Fake servers only: nothing reaches a real Proxmox or TrueNAS.
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -12,7 +12,11 @@ import { makeLeftovers } from '../leftovers.js';
 import { scrub } from '../scrub.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tandem-test-'));
+const tmp = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tandem-test-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
 
 test('a failed TrueNAS update starts the machines it shut down', async () => {
   let vm = 'running';
